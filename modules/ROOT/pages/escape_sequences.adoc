@@ -38,10 +38,10 @@ The <<enable_robust_sequence,ENABLE-ROBUST>> sequence and its response from the 
 / 0b0 /                                       -- Debugger drives line
 ----
 
-If the target supports the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state and its IDs matches the <<sequence_select_field,SELECT>> parameter, it must be in that state after receiving this sequence.
+If the target supports the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state and its IDs match the <<sequence_select_field,SELECT>> parameter, it must be in that state after receiving this sequence.
 The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 
-If the target does not support the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state or if its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
+If the target does not support the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state or if its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[enable_fast_sequence]]
 === ENABLE-FAST sequence
@@ -55,10 +55,10 @@ The <<enable_fast_sequence,ENABLE-FAST>> sequence and its response from the targ
 / 0b0 /                                     -- Debugger drives line
 ----
 
-If the target supports the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state and its IDs matches the <<sequence_select_field,SELECT>> parameter,, it must be in that state after receiving this sequence.
+If the target supports the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state and its IDs match the <<sequence_select_field,SELECT>> parameter, it must be in that state after receiving this sequence.
 The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 
-If the target does not support the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state or its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
+If the target does not support the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state or its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[enable_jtag_sequence]]
 === ENABLE-JTAG sequence
@@ -131,7 +131,7 @@ If it cannot be guaranteed that any regular DTM of the package is always availab
 
 The 16-bit <<package_id,PACKAGE_ID>> selects a package containing one or more DTMs.
 The initial value of this ID must be zero, but it may be assigned in a volatile or nonvolatile fashion.
-Possible to assign the <<package_id,PACKAGE_ID>> include:
+Possible ways to assign the <<package_id,PACKAGE_ID>> include:
 
 * No assignment possible; In this case, the package does not support board-level multi-drop.
 * Assignment via a register available to the application.
@@ -139,12 +139,15 @@ Possible to assign the <<package_id,PACKAGE_ID>> include:
 * Configuration of either of the previous two methods via the JTAG chain of an RSDPJ-DTM.
 * Assignment via UUID using the <<assign_sequence,ASSIGN>> sequence.
 
-ID zero is special because specifying it in an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence maches all packages regardless of their <<package_id,PACKAGE_ID>>.
-This enables the debugger to find a single package whose <<package_id,PACKAGE_ID>> has been set and reading the <<transactions.adoc#rsdpid_register,rsdpid>> register.
+<<package_id,PACKAGE_ID>> zero is special because specifying it in an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence maches all packages regardless of their <<package_id,PACKAGE_ID>>.
+Therefore, if it is known that there is only one package on the bus, that package can be selected without knowing its <<package_id,PACKAGE_ID>>.
+If needed, the <<package_id,PACKAGE_ID>> can then be read using the <<transactions.adoc#rsdpid_register,rsdpid>> register.
 
 NOTE: A package may have multiple DTMs and also support assignment of a <<package_id,PACKAGE_ID>> or even UUID-based enumeration.
       In this case, a valid implementation may implement all handling of the <<package_id,PACKAGE_ID>> as well as the <<assign_sequence,ENUMERATE>> and <<assign_sequence,ASSIGN>> sequences only in its first DTM.
       A simple logic output from that DTM can be broadcast to the remaining DTM to inform them whether the package has been selected while a <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence is transmitted.
+
+NOTE: There is no way to enumerate the <<package_id,PACKAGE_ID>> values present on a multi-drop bus other than trying all 65535 possible values.
 
 [[uuid]]
 === Package UUID
@@ -156,6 +159,8 @@ The UUID should be constant for the lifetime of a particular package.
 If this is not the case, for example if the UUID is generated at random after power-on reset, this must be documented.
 
 When transmitted in the RSDP protocol, a UUID starts with its most significant Byte, but bits inside each Byte are transmitted in little-endian format.
+
+A package that has a UUID must implement the <<enumerate_sequence,ENUMERATE>> and <<assign_sequence,ASSIGN>> sequences.
 
 [[enumerate_sequence]]
 === ENUMERATE sequence
@@ -175,7 +180,7 @@ This means that zero, one or multiple targets may respond, but the responses are
 
 After receiving this sequence, the target must be in the <<interface_states.adoc#disabled_state,DISABLED>> state.
 
-A target that implements the <<enumerate_sequence,ENUMERATE>> sequence must implement the <<assign_sequence,ASSIGN>> sequence and vice versa.
+If the target implements this sequence, this implies that it has a <<uuid,package UUID>>.
 
 [[assign_sequence]]
 === ASSIGN sequence
@@ -195,7 +200,7 @@ Otherwise, it does not change its <<package_id,PACKAGE_ID>> and sends no respons
 
 After receiving this sequence, the target must be in the <<interface_states.adoc#disabled_state,DISABLED>> state.
 
-A target that implements the <<enumerate_sequence,ENUMERATE>> sequence must implement the <<assign_sequence,ASSIGN>> sequence and vice versa.
+If the target implements this sequence, this implies that it has a <<uuid,package UUID>>.
 
 [[sequence_fields]]
 == Sequence fields

@@ -23,6 +23,7 @@ These key words are to be interpreted as in RFC2119 cite:[rfc2119].
 target::
 A RISC-V platform that is to be debugged.
 For the purposes of this specification, it is assumed to include an RSDP-DTM.
+In the case of multi-drop, "target" is treated as a synonym for "package".
 debugger::
 The agent that connects to the target and accesses its state.
 RSDP::
