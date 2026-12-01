@@ -36,8 +36,15 @@ Special care must be given to the RCLK signal, as reflections on that signal can
 If there is a significant distance between packages, it is recommended to buffer the RCLK signal near the debug connector, providing a point-to-point connection to each package.
 The propagation delay of this buffer should be as low as possible, as it will reduce the maximum clock speed the system can be operated at.
 
+NOTE: Using board-level multi-drop implies that all packages use the same nominal I/O voltage for their RCLK and RDAT pins.
+
+NOTE: It is not expected that a system using board-level multi-drop will be able to achieve RCLK frequencies beyond a few tens of MHz.
+
 It is possible to connect multiple RSDPJ-DTMs in a JTAG chain.
 This makes it possible to use the JTAG chain for initial programming and setting the <<escape_sequences.adoc#package_id,PACKAGE_ID>>s to unique values.
+
+Board-level multi-drop is also possible with the RSDPxSP protocol.
+As the SP signal is both sensitive to signal edges, but is bidirectional and can therefore not be easily buffered, this implies that packages must be physically close to avoid reflections that would disturb the calibration sequence.
 
 [[turnaround]]
 == RDAT turnaround at low frequencies
