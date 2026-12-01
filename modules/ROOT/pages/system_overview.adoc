@@ -88,7 +88,7 @@ These systems may implement multiple DTMs whose RCLK and RDAT lines form a bus.
 The debugger can select an individual DTM for communication by using unique IDs assigned to the DTMs at integration time.
 
 [[fig_intra_package_multidrop]]
-.Possible multi-die RISC-V platform with package-level multidrop
+.Possible multi-die RISC-V platform with package-level multi-drop
 image::intra_package_multidrop.svg[]
 
 == Option for board-level multi-drop
@@ -98,7 +98,7 @@ Each target must be assigned a unique ID.
 Methods to assign this ID include a register written by the application, assigning the ID with a JTAG chain and using UUIDs available to each package.
 
 [[fig_inter_package_multidrop]]
-.Possible multi-package RISC-V sytem with board-level multidrop
+.Possible multi-package RISC-V system with board-level multi-drop: A single debug connector can be used to debug multiple packages on one printed circuit board
 image::inter_package_multidrop.svg[]
 
 == Option for single-pin debugging
