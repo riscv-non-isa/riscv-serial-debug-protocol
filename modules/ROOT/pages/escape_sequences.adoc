@@ -41,7 +41,7 @@ The <<enable_robust_sequence,ENABLE-ROBUST>> sequence and its response from the 
 If the target supports the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state and its IDs matches the <<sequence_select_field,SELECT>> parameter, it must be in that state after receiving this sequence.
 The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 
-If the target does not support the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state or its IDs do not match the <<sequence_select_field,SELECT>> parameter, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
+If the target does not support the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state or if its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[enable_fast_sequence]]
 === ENABLE-FAST sequence
@@ -58,7 +58,7 @@ The <<enable_fast_sequence,ENABLE-FAST>> sequence and its response from the targ
 If the target supports the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state and its IDs matches the <<sequence_select_field,SELECT>> parameter,, it must be in that state after receiving this sequence.
 The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 
-If the target does not support the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state or its IDs do not match the <<sequence_select_field,SELECT>> parameter, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
+If the target does not support the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state or its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[enable_jtag_sequence]]
 === ENABLE-JTAG sequence
