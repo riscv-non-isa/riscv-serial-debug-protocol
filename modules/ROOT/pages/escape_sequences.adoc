@@ -242,7 +242,7 @@ According to these rules, a debugger may use the following table to send these s
 | `escape(RETRANSMIT)`    | 152 | `0x624044928A54A44542FFFFFFFFFFFFFFFFFFFF`
 | `escape(ENUMERATE)`     | 155 | `0x32A8094928A54A44542FFFFFFFFFFFFFFFFFFFF`
 | `escape(ASSIGN)`        | 153 | `0x0D080A4928A54A44542FFFFFFFFFFFFFFFFFFFF`
-| `parameter(SELECT=0)`   |  46 | `0x1AA200000001`
+| `parameter(SELECT=0)`   |  46 | `0x1A1400000001`
 
 |===
 
