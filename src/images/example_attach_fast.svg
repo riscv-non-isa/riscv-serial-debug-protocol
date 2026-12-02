@@ -20,9 +20,9 @@ text.f1 {font-family:Petrona;font-weight:300;font-size:10.909088px}
 <path d='M410.5429-6.7617H-36.82812' stroke='#000' fill='none' stroke-width='.79701' stroke-miterlimit='10'/>
 <path d='M-41.36331-6.761719C-40.80472-6.625-38.3594-5.839844-36.828154-4.98828V-8.53516C-38.3594-7.683594-40.80472-6.898438-41.36331-6.761719Z'/>
 <path d='M-41.36331-6.761719C-40.80472-6.625-38.3594-5.839844-36.828154-4.98828V-8.53516C-38.3594-7.683594-40.80472-6.898438-41.36331-6.761719Z' stroke='#000' fill='none' stroke-width='.79701' stroke-miterlimit='10'/>
-<path d='M-2.4883 2.2031H370.0269V-15.7266H-2.4883Z' fill='#fff'/>
-<path d='M-2.4883 2.2031H370.0269V-15.7266H-2.4883Z' stroke='#000' fill='none' stroke-width='.3985' stroke-miterlimit='10'/>
-<text class='f1' x='-43.005113' y='-62.887691' transform='matrix(1 0 0 1 44.50313 58.96252)'>/<tspan x='-35.925107'>0</tspan><tspan x='-26.281466'>/</tspan><tspan x='-19.201461'>S</tspan><tspan x='-13.67056'>T</tspan><tspan x='-7.539652'>AR</tspan><tspan x='5.845802'>T[0:0]</tspan><tspan x='37.798528'>/</tspan><tspan x='44.878533'>S</tspan><tspan x='50.409434'>T</tspan><tspan x='56.540342'>A</tspan><tspan x='62.867614'>T[1:0]=SUCCESS</tspan><tspan x='143.747599'>/</tspan><tspan x='150.827604'>VER</tspan><tspan x='170.976694'>SION[31:0]=0x00000001</tspan><tspan x='297.729393'>/</tspan><tspan x='304.809399'>0</tspan><tspan x='314.45304'>/</tspan></text>
+<path d='M74.5039 2.2031H293.0349V-15.7266H74.5039Z' fill='#fff'/>
+<path d='M74.5039 2.2031H293.0349V-15.7266H74.5039Z' stroke='#000' fill='none' stroke-width='.3985' stroke-miterlimit='10'/>
+<text class='f1' x='-43.005113' y='-62.887691' transform='matrix(1 0 0 1 121.495 58.96252)'>/<tspan x='-35.925107'>0</tspan><tspan x='-26.281466'>/</tspan><tspan x='-19.201461'>S</tspan><tspan x='-13.67056'>T</tspan><tspan x='-7.539652'>AR</tspan><tspan x='5.845802'>T[0:0]</tspan><tspan x='37.798528'>/</tspan><tspan x='44.878533'>S</tspan><tspan x='50.409434'>T</tspan><tspan x='56.540342'>A</tspan><tspan x='62.867614'>T[1:0]=SUCCESS</tspan><tspan x='143.747599'>/</tspan><tspan x='150.827604'>0</tspan><tspan x='160.471245'>/</tspan></text>
 <path d='M-43.203125 86.4373V18.5312H-72V86.4373Z' fill='#deffde'/>
 <text class='f1' x='-43.005113' y='-76.436888' transform='matrix(0 1 -1 0 -130.7721 65.1715)'>INTBUS<tspan x='-4.736033'>_RD</tspan><tspan x='-40.381467' y='-62.887691'>T</tspan><tspan x='-33.977839'>r</tspan><tspan x='-29.821474'>ansaction</tspan></text>
 <path d='M-43.003906 36.8906H404.3669' stroke='#000' fill='none' stroke-width='.79701' stroke-miterlimit='10'/>
