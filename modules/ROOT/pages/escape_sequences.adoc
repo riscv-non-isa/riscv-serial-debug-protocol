@@ -382,15 +382,21 @@ For example, if bit `0` is set, the full range of bits `128:1` is matched agains
 If bits `7:0` are zero and bit `8` is set, only bits `128:9` are matched.
 If all bits `128:0` are zero, no match is done and all packages will respond.
 
+As a further example, if the 129-bit value contained in the <<sequence_query_field,QUERY>> field is `0x151000000000000000000000000000000`, this matches any UUID in the form `????????-????-????-????-??????????a8`, with `?` denoting don't-care values.
+In all UUID versions except the vendor-specific version 8, this enables partitioning the search space by a random, hash-based or otherwise unique part of the UUID.
+A debugger can choose a trade-off between search speed and a reduced likelihood of two targets responding to a query in the first iteration.
+
 NOTE: The encoding of this field is chosen to allow a target implementation to match its UUID bit-by-bit.
-      This assumes that there is a source inside the chip that can provide the bits or Bytes of the UUID in the correct order.
+      This assumes that there is a source inside the chip that can provide the bits or Bytes of the UUID in the same order that is used during transmission.
       The implementation would tentatively perform the match as the field is received, before checking the <<sequence_scrc_field,SCRC>> field.
 
 [[sequence_assignment_field]]
 === ASSIGNMENT field
 
 The 144-bit <<sequence_assignment_field,ASSIGNMENT>> field is the parameter of an <<assign_sequence,ASSIGN>> sequence.
-Bits `15:0` form the new <<package_id,PACKAGE_ID>>, bits `143:16` form a UUID.
+Bits `15:0` form the new <<package_id,PACKAGE_ID>>, bits `143:16` form a UUID, transmitted in the order described in <<uuid>>.
+
+For example, if the 144-bit value contained in the <<sequence_assignment_field,ASSIGNMENT>> field is `0xA84841DB47F8AC9B2043D152F70891911234`, this is interpreted as an assignment of <<package_id,PACKAGE_ID>> `0x1234` to the package whose UUID is `919108f7-52d1-4320-9bac-f847db4148a8`.
 
 [[seq_seq_field]]
 === SEQ field
