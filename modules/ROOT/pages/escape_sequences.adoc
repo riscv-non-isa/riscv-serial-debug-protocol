@@ -144,7 +144,7 @@ Therefore, if it is known that there is only one package on the bus, that packag
 If needed, the <<package_id,PACKAGE_ID>> can then be read using the <<transactions.adoc#rsdpid_register,rsdpid>> register.
 
 NOTE: A package may have multiple DTMs and also support assignment of a <<package_id,PACKAGE_ID>> or even UUID-based enumeration.
-      In this case, a valid implementation may implement all handling of the <<package_id,PACKAGE_ID>> as well as the <<assign_sequence,ENUMERATE>> and <<assign_sequence,ASSIGN>> sequences only in the primary DTM.
+      In this case, a valid implementation may implement all handling of the <<package_id,PACKAGE_ID>> as well as the <<enumerate_sequence,ENUMERATE>> and <<assign_sequence,ASSIGN>> sequences only in the primary DTM.
       A simple logic output from the primary DTM can be broadcast to the remaining DTMs to inform them whether the package has been selected while an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence is transmitted.
 
 NOTE: There is no way to enumerate the <<package_id,PACKAGE_ID>> values present on a multi-drop bus other than trying all 65535 non-zero values.
@@ -165,7 +165,7 @@ A package that has a UUID must implement the <<enumerate_sequence,ENUMERATE>> an
 [[enumerate_sequence]]
 === ENUMERATE sequence
 
-The debugger can use the <<assign_sequence,ENUMERATE>> sequence to perform a binary search over the space of possible UUIDs to find the UUIDs of packages it is connected to.
+The debugger can use the <<enumerate_sequence,ENUMERATE>> sequence to perform a binary search over the space of possible UUIDs to find the UUIDs of packages it is connected to.
 It is sent as follows:
 
 [source,plaintext]
@@ -374,10 +374,10 @@ NOTE: Using a selected <<package_id,PACKAGE_ID>> of zero is only useful if it is
 [[sequence_query_field]]
 === QUERY field
 
-The 129-bit <<sequence_select_field,QUERY>> field determines which packages respond to an <<enumerate_sequence,ENUMERATE>> sequence.
+The 129-bit <<sequence_query_field,QUERY>> field determines which packages respond to an <<enumerate_sequence,ENUMERATE>> sequence.
 Bits `128:1` correspond to the UUID transmitted in the order described in <<uuid>>, but only some bits are matched against the package's UUID.
 
-The least significant set bit of the <<sequence_select_field,QUERY>> field determines how many bits of the DTM's UUID are matched against the remaining bits of the <<sequence_select_field,QUERY>> field.
+The least significant set bit of the <<sequence_query_field,QUERY>> field determines how many bits of the DTM's UUID are matched against the remaining bits of the <<sequence_query_field,QUERY>> field.
 For example, if bit `0` is set, the full range of bits `128:1` is matched against the DTM's UUID.
 If bits `7:0` are zero and bit `8` is set, only bits `128:9` are matched.
 If all bits `128:0` are zero, no match is done and all packages will respond.

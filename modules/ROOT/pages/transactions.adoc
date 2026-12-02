@@ -411,7 +411,7 @@ For any other DTM, it may read either all-zero or the same value as it would for
 
 NOTE: For a DTM that does not support multi-drop at all, this register naturally reads as zero.
 
-[[table_sbaci]]
+[[table_rsdpid]]
 [%header,cols="1,2,6,1,1"]
 |===
 | Bit
