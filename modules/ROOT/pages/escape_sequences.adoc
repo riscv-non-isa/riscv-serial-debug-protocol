@@ -122,9 +122,9 @@ These IDs must be assigned sequentially and uniquely within the package.
 Each particular DTM may be unavailable, meaning it will not respond to <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequences.
 For example, it might not be powered or require some other system-specific action to become available.
 
-The DTM with <<dtm_id,DTM_ID>> zero must always be available if any DTM within its package is available.
+The DTM with <<dtm_id,DTM_ID>> zero is considered the primary DTM and must always be available if any DTM within its package is available.
 This allows the debugger to read the <<transactions.adoc#rsdpid_register,rsdpid>> register of the package.
-If it cannot be guaranteed that any regular DTM of the package is always available, a dedicated DTM must be implemented for this purpose.
+If it cannot be guaranteed that any regular DTM of the package is always available, a dedicated DTM must be implemented to serve as primary DTM.
 
 [[package_id]]
 === Board-level identifier PACKAGE_ID
@@ -139,15 +139,15 @@ Possible ways to assign the <<package_id,PACKAGE_ID>> include:
 * Configuration of either of the previous two methods via the JTAG chain of an RSDPJ-DTM.
 * Assignment via UUID using the <<assign_sequence,ASSIGN>> sequence.
 
-<<package_id,PACKAGE_ID>> zero is special because specifying it in an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence maches all packages regardless of their <<package_id,PACKAGE_ID>>.
+<<package_id,PACKAGE_ID>> zero is special because specifying it in an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence matches all packages regardless of their <<package_id,PACKAGE_ID>>.
 Therefore, if it is known that there is only one package on the bus, that package can be selected without knowing its <<package_id,PACKAGE_ID>>.
 If needed, the <<package_id,PACKAGE_ID>> can then be read using the <<transactions.adoc#rsdpid_register,rsdpid>> register.
 
 NOTE: A package may have multiple DTMs and also support assignment of a <<package_id,PACKAGE_ID>> or even UUID-based enumeration.
-      In this case, a valid implementation may implement all handling of the <<package_id,PACKAGE_ID>> as well as the <<assign_sequence,ENUMERATE>> and <<assign_sequence,ASSIGN>> sequences only in its first DTM.
-      A simple logic output from that DTM can be broadcast to the remaining DTM to inform them whether the package has been selected while a <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence is transmitted.
+      In this case, a valid implementation may implement all handling of the <<package_id,PACKAGE_ID>> as well as the <<assign_sequence,ENUMERATE>> and <<assign_sequence,ASSIGN>> sequences only in the primary DTM.
+      A simple logic output from the primary DTM can be broadcast to the remaining DTMs to inform them whether the package has been selected while an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence is transmitted.
 
-NOTE: There is no way to enumerate the <<package_id,PACKAGE_ID>> values present on a multi-drop bus other than trying all 65535 possible values.
+NOTE: There is no way to enumerate the <<package_id,PACKAGE_ID>> values present on a multi-drop bus other than trying all 65535 non-zero values.
 
 [[uuid]]
 === Package UUID
@@ -176,6 +176,7 @@ It is sent as follows:
 ----
 
 Each target sends the constant response if its UUID matches the query.
+The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 This means that zero, one or multiple targets may respond, but the responses are all the same.
 
 After receiving this sequence, the target must be in the <<interface_states.adoc#disabled_state,DISABLED>> state.
@@ -185,7 +186,7 @@ If the target implements this sequence, this implies that it has a <<uuid,packag
 [[assign_sequence]]
 === ASSIGN sequence
 
-When the debugger knows the UUID of a particular package, it can use the <<assign_sequence,ASSIGN>> sequence to assign a <<package_id,PACKAGE_ID>> to that package for all further communcation.
+When the debugger knows the UUID of a particular package, it can use the <<assign_sequence,ASSIGN>> sequence to assign a <<package_id,PACKAGE_ID>> to that package for all further communication.
 It is sent as follows:
 
 [source,plaintext]
@@ -196,7 +197,9 @@ It is sent as follows:
 ----
 
 If the UUID sent as part of the <<sequence_assignment_field,ASSIGNMENT>> field matches, the target sets its <<package_id,PACKAGE_ID>> accordingly and sends the response.
+The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 Otherwise, it does not change its <<package_id,PACKAGE_ID>> and sends no response.
+It is legal to assign <<package_id,PACKAGE_ID>> zero, effectively unassigning the ID.
 
 After receiving this sequence, the target must be in the <<interface_states.adoc#disabled_state,DISABLED>> state.
 
@@ -260,6 +263,9 @@ A <<sequence_parameter_encoding,parameter(param)>> field is transmitted as follo
 ----
 / JTAG_RESUME / enc(param) / enc(SCRC) / JTAG_END /
 ----
+
+The target must check for correctness of the fixed bits in <<sequence_jtag_resume_field,JTAG_RESUME>> and <<sequence_jtag_end_field,JTAG_END>> fields, a legal <<sequence_enc_encoding,enc()>> encoding and the correctness of the <<sequence_scrc_field,SCRC>> field.
+If the target correctly receives the <<sequence_escape_encoding,escape()>> part of a sequence that it supports and that requires a parameter, but the <<sequence_parameter_encoding,parameter()>> part is not received correctly, it must treat the sequence as <<unknown_sequence,UNKNOWN>>.
 
 [[sequence_ones_field]]
 === ONES field
@@ -349,17 +355,20 @@ This transitions the JTAG state machine into the Capture-DR state.
 === SELECT field
 
 The 32-bit <<sequence_select_field,SELECT>> field determines which packages respond to an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence.
-The least significant 16 bits form the selected <<dtm_id,DTM_ID>>, the most significant bits form the selected <<package_id,PACKAGE_ID>>.
+The least significant 16 bits form the selected <<dtm_id,DTM_ID>>, the most significant 16 bits form the selected <<package_id,PACKAGE_ID>>.
 
 For a particular DTM to respond, the selected <<dtm_id,DTM_ID>> must match the DTM's <<dtm_id,DTM_ID>>.
 If the selected <<package_id,PACKAGE_ID>> is nonzero, it must also match the DTM's <<package_id,PACKAGE_ID>>.
-A selected <<package_id,PACKAGE_ID>> of zero, DTMs match regardless of their <<package_id,PACKAGE_ID>>.
+If the selected <<package_id,PACKAGE_ID>> is zero, DTMs match regardless of their <<package_id,PACKAGE_ID>>.
+
+NOTE: Using a selected <<package_id,PACKAGE_ID>> of zero is only useful if it is known that there is only one package connected to the RSDP lines.
+      Otherwise, drive conflicts will occur during transactions as multiple selected packages respond differently.
 
 [[sequence_query_field]]
 === QUERY field
 
 The 129-bit <<sequence_select_field,QUERY>> field determines which packages respond to an <<enumerate_sequence,ENUMERATE>> sequence.
-Bits `8:1` correspond to the most significant (first) Byte of the UUID, bits `128:121` correspond to the least significant (last) Byte of the UUID.
+Bits `128:1` correspond to the UUID transmitted in the order described in <<uuid>>, but only some bits are matched against the package's UUID.
 
 The least significant set bit of the <<sequence_select_field,QUERY>> field determines how many bits of the DTM's UUID are matched against the remaining bits of the <<sequence_select_field,QUERY>> field.
 For example, if bit `0` is set, the full range of bits `128:1` is matched against the DTM's UUID.
@@ -374,7 +383,7 @@ NOTE: The encoding of this field is chosen to allow a target implementation to m
 === ASSIGNMENT field
 
 The 144-bit <<sequence_assignment_field,ASSIGNMENT>> field is the parameter of an <<assign_sequence,ASSIGN>> sequence.
-Bits `15:0` form to the new <<package_id,PACKAGE_ID>>, bits `143:16` form an UUID.
+Bits `15:0` form the new <<package_id,PACKAGE_ID>>, bits `143:16` form a UUID.
 
 [[seq_seq_field]]
 === SEQ field

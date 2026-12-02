@@ -406,8 +406,8 @@ When the RSDP-DTM is not accessed via one of these converters, the value 0 must 
 
 The read-only <<rsdpid_register,rsdpid>> register contains information required for multi-drop.
 
-It must be implemented for any DTM whose <<escape_sequences.adoc#dtm_id,DTM_ID>> is zero.
-For any other DTM, it may read either all-zero or the same value as it would for DTM 0 of the same package.
+It must be implemented for any primary DTM, that is, a DTM whose <<escape_sequences.adoc#dtm_id,DTM_ID>> is zero.
+For any other DTM, it may read either all-zero or the same value as it would for the primary DTM of its package.
 
 NOTE: For a DTM that does not support multi-drop at all, this register naturally reads as zero.
 
@@ -422,7 +422,7 @@ NOTE: For a DTM that does not support multi-drop at all, this register naturally
 
 | 15:0
 | DTM_ID_MAX
-| <<escape_sequences.adoc#dtm_id,DTM_ID>> of the highest available DTM inside this DTM's package
+| highest <<escape_sequences.adoc#dtm_id,DTM_ID>> assigned in this DTM's package
 | <<introduction.adoc#ro,RO>>
 | <<introduction.adoc#sd,SD>>
 

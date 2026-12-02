@@ -44,7 +44,7 @@ It is possible to connect multiple RSDPJ-DTMs in a JTAG chain.
 This makes it possible to use the JTAG chain for initial programming and setting the <<escape_sequences.adoc#package_id,PACKAGE_ID>>s to unique values.
 
 Board-level multi-drop is also possible with the RSDPxSP protocol.
-As the SP signal is both sensitive to signal edges, but is bidirectional and can therefore not be easily buffered, this implies that packages must be physically close to avoid reflections that would disturb the calibration sequence.
+As the SP signal is sensitive to signal edges and cannot easily be buffered due to being bidirectional, packages must be physically close to avoid reflections that would disturb the calibration sequence.
 
 [[turnaround]]
 == RDAT turnaround at low frequencies
