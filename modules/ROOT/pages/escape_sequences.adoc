@@ -200,15 +200,17 @@ The following values are defined:
 
 [[table_st_encoding]]
 .Encoding of the ST field
-[%header,cols="1,4"]
+[%header,cols="1,1,2"]
 |===
-| sequence type | <<sequence_st_field,ST>> value
-| DISABLE       | `0x00`
-| ENABLE-ROBUST | `0x01`
-| ENABLE-FAST   | `0x02`
-| ENABLE-JTAG   | `0x03`
-| RETRANSMIT    | `0x04`
-| UNKNOWN       | <any other value>
+| sequence type                            | <<sequence_st_field,ST>> value | notes
+| <<disable_sequence,DISABLE>>             | `0x00`                         |
+| <<enable_robust_sequence,ENABLE-ROBUST>> | `0x01`                         |
+| <<enable_fast_sequence,ENABLE-FAST>>     | `0x02`                         |
+| <<enable_jtag_sequence,ENABLE-JTAG>>     | `0x03`                         |
+| <<retransmit_sequence,RETRANSMIT>>       | `0x04`                         |
+| <<unknown_sequence,UNKNOWN>>             | `0x05:0x0F`                    | Reserved for future versions of this specifications
+| <<unknown_sequence,UNKNOWN>>             | `0x10:0x7F`                    | Reserved for standard extensions to RSDP
+| <<unknown_sequence,UNKNOWN>>             | `0x05:0x0F`                    | Reserved for vendor extensions
 |===
 
 [[sequence_scrc_field]]
