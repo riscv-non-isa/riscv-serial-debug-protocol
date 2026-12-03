@@ -41,7 +41,7 @@ The <<enable_robust_sequence,ENABLE-ROBUST>> sequence and its response from the 
 If the target supports the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state and its IDs match the <<sequence_select_field,SELECT>> parameter, it must be in that state after receiving this sequence.
 The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 
-If the target does not support the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state or if its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
+If the target does not support the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state or if its IDs do not match the <<sequence_select_field,SELECT>> parameter, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[enable_fast_sequence]]
 === ENABLE-FAST sequence
@@ -58,7 +58,7 @@ The <<enable_fast_sequence,ENABLE-FAST>> sequence and its response from the targ
 If the target supports the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state and its IDs match the <<sequence_select_field,SELECT>> parameter, it must be in that state after receiving this sequence.
 The <<transactions.adoc#stat_field,STAT>> field contains the constant value <<transactions.adoc#table_stat_encoding,SUCCESS>>.
 
-If the target does not support the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state or its IDs do not match the <<sequence_select_field,SELECT>> parameter or if it detects a bit error in the `/ parameter(SELECT) /` field, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
+If the target does not support the <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state or its IDs do not match the <<sequence_select_field,SELECT>> parameter, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[enable_jtag_sequence]]
 === ENABLE-JTAG sequence
@@ -72,7 +72,7 @@ The <<enable_jtag_sequence,ENABLE-JTAG>> sequence is transmitted as follows:
 
 If the target supports the <<interface_states.adoc#jtag_state,JTAG>> state, it must be in that state after receiving this sequence.
 
-If the target does not support the <<interface_states.adoc#jtag_state,JTAG>> state, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence.
+If the target does not support the <<interface_states.adoc#jtag_state,JTAG>> state, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence.
 
 [[retransmit_sequence]]
 == RETRANSMIT sequence
@@ -90,7 +90,7 @@ The <<retransmit_sequence,RETRANSMIT>> sequence is transmitted as follows:
 If the target is in the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, it must send both a response to the sequence and a retransmitted response.
 The fields marked as _Retransmitted response_ must have exactly the same contents as the target's last transmitted response.
 
-If the target is not in the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
+If the target is not in the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, it must treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[unknown_sequence]]
 == UNKNOWN sequences
@@ -133,7 +133,7 @@ The 16-bit <<package_id,PACKAGE_ID>> selects a package containing one or more DT
 The initial value of this ID must be zero, but it may be assigned in a volatile or nonvolatile fashion.
 Possible ways to assign the <<package_id,PACKAGE_ID>> include:
 
-* No assignment possible; In this case, the package does not support board-level multi-drop.
+* No assignment possible, meaning that the package does not support board-level multi-drop.
 * Assignment via a register available to the application.
 * Assignment via configuration of a flash boot header, fuse bits, strapping pins or similar.
 * Configuration of either of the previous two methods via the JTAG chain of an RSDPJ-DTM.
@@ -384,13 +384,13 @@ NOTE: Using a selected <<package_id,PACKAGE_ID>> of zero is only useful if it is
 The 129-bit <<sequence_query_field,QUERY>> field determines which packages respond to an <<enumerate_sequence,ENUMERATE>> sequence.
 Bits `128:1` correspond to the UUID transmitted in the order described in <<uuid>>, but only some bits are matched against the package's UUID.
 
-The least significant set bit of the <<sequence_query_field,QUERY>> field determines how many bits of the DTM's UUID are matched against the remaining bits of the <<sequence_query_field,QUERY>> field.
-For example, if bit `0` is set, the full range of bits `128:1` is matched against the DTM's UUID.
+The least significant set bit of the <<sequence_query_field,QUERY>> field determines how many bits of the package's UUID are matched against the remaining bits of the <<sequence_query_field,QUERY>> field.
+For example, if bit `0` is set, the full range of bits `128:1` is matched against the package's UUID.
 If bits `7:0` are zero and bit `8` is set, only bits `128:9` are matched.
 If all bits `128:0` are zero, no match is done and all packages will respond.
 
 As a further example, if the 129-bit value contained in the <<sequence_query_field,QUERY>> field is `0x151000000000000000000000000000000`, this matches any UUID in the form `????????-????-????-????-??????????a8`, with `?` denoting don't-care values.
-In all UUID versions except the vendor-specific version 8, this enables partitioning the search space by a random, hash-based or otherwise unique part of the UUID.
+In all UUID versions except version 8, this enables partitioning the search space by a random, hash-based or otherwise unique part of the UUID.
 A debugger can choose a trade-off between search speed and a reduced likelihood of two targets responding to a query in the first iteration.
 
 NOTE: The encoding of this field is chosen to allow a target implementation to match its UUID bit-by-bit.
