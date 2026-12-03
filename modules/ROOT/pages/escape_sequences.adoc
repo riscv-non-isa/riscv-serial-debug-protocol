@@ -270,7 +270,7 @@ A <<sequence_parameter_encoding,parameter(param)>> field is transmitted as follo
 / JTAG_RESUME / enc(param) / enc(SCRC) / JTAG_END /
 ----
 
-The target must check for correctness of the fixed bits in <<sequence_jtag_resume_field,JTAG_RESUME>> and <<sequence_jtag_end_field,JTAG_END>> fields, a legal <<sequence_enc_encoding,enc()>> encoding and the correctness of the <<sequence_scrc_field,SCRC>> field.
+The target must check for correctness of the fixed bits in the <<sequence_jtag_resume_field,JTAG_RESUME>> field, a legal <<sequence_enc_encoding,enc()>> encoding and the correctness of the <<sequence_scrc_field,SCRC>> field.
 If the target correctly receives the <<sequence_escape_encoding,escape()>> part of a sequence that it supports and that requires a parameter, but the <<sequence_parameter_encoding,parameter()>> part is not received correctly, it must treat the sequence as <<unknown_sequence,UNKNOWN>>.
 
 [[sequence_ones_field]]
@@ -349,8 +349,15 @@ The CRC generator described in <<crc_computation.adoc#crc>> is fed with the unen
 [[sequence_jtag_end_field]]
 === JTAG_END field
 
-The <<sequence_jtag_end_field,JTAG_END>> field is the fixed 3-bit sequence `/ 0b011 /`.
+The 3-bit <<sequence_jtag_end_field,JTAG_END>> field is normally sent as `/ 0b011 /`.
 This transitions the JTAG state machine into the Run-Test/Idle state and also drives the RDAT line LOW for the target's response included in some sequences.
+
+A target must not check or interpret the bits in this field when detecting escape sequences.
+This allows a debugger to send the field as `0b111` at the end of an <<enable_robust_sequence,ENABLE-ROBUST>> or <<enable_fast_sequence,ENABLE-FAST>> sequence when there is a pull-up resistor on the TMS/RDAT line, but there is the possibility that the debugger is connected to a pure JTAG TAP.
+This way, if there is no response to the sequence, the JTAG state machine will stay in a known state.
+
+As the target does not need to check this field for correctness, it can use these three cycles to prepare for sending a possible response.
+This is useful in package-level multi-drop scenarios to allow communication between multiple DTMs inside the package or scenarios where an RSDP transport is switched between RSDPxSP and regular RSDP modes.
 
 [[sequence_jtag_resume_field]]
 === JTAG_RESUME field
