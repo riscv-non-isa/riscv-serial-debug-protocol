@@ -210,7 +210,7 @@ The following values are defined:
 | <<retransmit_sequence,RETRANSMIT>>       | `0x04`                         |
 | <<unknown_sequence,UNKNOWN>>             | `0x05:0x0F`                    | Reserved for future versions of this specifications
 | <<unknown_sequence,UNKNOWN>>             | `0x10:0x7F`                    | Reserved for standard extensions to RSDP
-| <<unknown_sequence,UNKNOWN>>             | `0x05:0x0F`                    | Reserved for vendor extensions
+| <<unknown_sequence,UNKNOWN>>             | `0x80:0xFF`                    | Reserved for vendor extensions
 |===
 
 [[sequence_scrc_field]]
