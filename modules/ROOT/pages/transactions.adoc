@@ -475,6 +475,9 @@ Extensions are identified and controlled by registers on the DTM-internal bus re
 Each extension should define a maximum of 8 addresses in this address space.
 If more registers are needed, an indirect addressing scheme should be used.
 
+As it can be assumed that registers in the DTM-internal bus address space reserved for future versions or standard extensions will not overlap in a non-compatible way, these registers may be used for probing for that future version or extension.
+A debugger must not access a register from the vendor extension space unless explicitly configured to do so.
+
 Extensions may use the <<tt_field,TT>> encodings marked as _reserved_ in <<table_tt_encoding>> under the following conditions:
 
  - Each extension must provide a way to enable its use of any _reserved_ <<tt_field,TT>> encoding through a register on the DTM-internal bus.
