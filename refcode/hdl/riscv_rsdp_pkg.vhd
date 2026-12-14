@@ -67,7 +67,7 @@ package riscv_rsdp_pkg is
 	constant cTT_INTBUS_WR : tTTCode := "0001";
 	constant cTT_INTBUS_RD : tTTCode := "1001";
 
-	-- Free Codes, easy encoding, beacuse bit 0 set (no DMI access)
+	-- Free Codes, easy encoding, because bit 0 set (no DMI access)
 	--  0011   -- subtype 01
 	--  1011
 	--  0101   -- subtype 10
@@ -90,7 +90,10 @@ package riscv_rsdp_pkg is
 	constant cRSDP_ESC_ST_FAST    : tRsdpEscST := X"02";
 	constant cRSDP_ESC_ST_JTAG    : tRsdpEscST := X"03";
 	constant cRSDP_ESC_ST_RTNS    : tRsdpEscST := X"04";
+	constant cRSDP_ESC_ST_ENUM    : tRsdpEscST := X"05";
+	constant cRSDP_ESC_ST_ASSIGN  : tRsdpEscST := X"06";
 
+	subtype tPackageID is STD_LOGIC_VECTOR(15 downto 0);
 	type tEscapeToRsdp is record
 		RsdpEnable   : STD_LOGIC;
 		RsdpWithCrc  : STD_LOGIC;
@@ -102,14 +105,17 @@ package riscv_rsdp_pkg is
 			--  "00"  ROBUST mode response
 			--  "01"  FAST mode response
 			--  "10"  RETRANSMIT response
+			--  "11"  ENUMERATE or ASSIGN response
 		ResponseType : STD_LOGIC_VECTOR(1 downto 0);
+		pkgID        : tPackageID;
 	end record;
 	constant cEscapeToRsdpRst : tEscapeToRsdp := (
 		RsdpEnable   => '0',
 		RsdpWithCrc  => '0',
 		UseJtag      => '0',
 		WantResponse => '0',
-		ResponseType => (others => '0')
+		ResponseType => (others => '0'),
+		pkgID        => (others => '0')
 	);
 
 	subtype tIntbusAddr is STD_LOGIC_VECTOR( 7 downto 0);
@@ -129,7 +135,40 @@ package riscv_rsdp_pkg is
 	constant cIntbus_IDCODE : tIntbusAddr := X"00";
 	constant cIntbus_DTMCS  : tIntbusAddr := X"01";
 	constant cIntbus_SPDIV  : tIntbusAddr := X"02";
+	constant cIntbus_RSDPID : tIntbusAddr := X"03";
+
+	subtype tPkgIdVariant is NATURAL RANGE 0 to 2;
+	constant cPKGID_REPLICA : tPkgIdVariant := 0;
+	constant cPKGID_EXTERN  : tPkgIdVariant := 1;
+	constant cPKGID_ASSIGN  : tPkgIdVariant := 2;
+
+	-- UUID like in standard notation, but without dashes:
+	--    f5dd21ac-90d7-404b-9395-615f9c54cc4c
+	-- -> x"F5DD21AC90D7404B9395615F9C54CC4C"
+	subtype tUuid is STD_LOGIC_VECTOR(127 downto 0);
+
+	-- Marker for a UUID that has been Byte-swapped to conform the order
+	-- transmitted in RSDP fields:
+	--    f5dd21ac-90d7-404b-9395-615f9c54cc4c
+	-- -> x"4CCC549C5F6195934B40D790AC21DDF5"
+	-- -> transmission order 0, 1, 2, ..., 127
+	subtype tUuidTransmission is STD_LOGIC_VECTOR(127 downto 0);
+
+	-- Reorder bits in UUID to match RSDP transmission order.
+	function fUuidToTransmissionOrder(cUuid: tUuid) return tUuidTransmission;
 end package;
 
 package body riscv_rsdp_pkg is
+	function fUuidToTransmissionOrder(cUuid: tUuid) return tUuidTransmission is
+		variable vUuidTransmission: tUuidTransmission;
+		variable j: natural;
+
+	begin
+		for i in 15 downto 0 loop
+			j := 15 - i;
+			vUuidTransmission(8 * i + 7 downto 8 * i) := cUuid(8 * j + 7 downto 8 * j);
+		end loop;
+
+		return vUuidTransmission;
+	end function;
 end package body;

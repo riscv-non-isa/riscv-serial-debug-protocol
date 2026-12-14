@@ -40,8 +40,10 @@ entity riscv_rsdp_sp_phy is
 		oSpOe:  out std_logic;
 		oSpOut: out std_logic;
 
-		-- to riscv_rsdp_sp_act
+		-- for RSDP transport intbus register
 		oDivider: out std_logic_vector(riscv_rsdp_sp_pkg.cDividerBits - 1 downto 0);
+
+		-- to riscv_rsdp_sp_act/riscv_rsdp_sp_conv
 		oActive:  out std_logic;
 		oValid:   out std_logic;
 		oDataRx:  out std_logic;

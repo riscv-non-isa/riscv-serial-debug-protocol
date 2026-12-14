@@ -65,13 +65,46 @@ This module has the following signals:
 | `oJtag_Data`
 | 32-bit data value, sent from debugger, transferred via TDI. +
   This either corresponds to <<introduction.adoc#dmi_register,dmi>> write data or <<transactions.adoc#dtmcs_register,dtmcs>> write value, depending on `oJtag_Instr`.
+
+| `iPkgIDMatch`
+| If `gPkgIdVariant = 0`, this input is used to determine whether the <<escape_sequences.adoc#package_id,PACKAGE_ID>> matches. Either tie this to `'0'` if board-level multi-drop is not implemented or connect it to the `oPkgIDMatch` output of the primary DTM. +
+  If `gPkgIdVariant /= 0`, this input is not used.
+
+| `oPkgIDMatch`
+| If `gPkgIdVariant /= 0`, this output from the primary DTM should be connected to the `iPkgIDMatch` of any non-primary DTMs. +
+  If `gPkgIdVariant = 0`, this output should be left open.
+
+| `oPkgIdTgl`
+| If `gPkgIdVariant /= 0`, this signal is part of the asynchronous handshake for setting the <<escape_sequences.adoc#package_id,PACKAGE_ID>>. When the transport has accepted a request to set the <<escape_sequences.adoc#package_id,PACKAGE_ID>>, this output will toggle to the same value as `iPkgIdTgl`. +
+  If `gPkgIdVariant = 0`, this output should be left open.
+
+| `iPkgIdTgl`
+| If `gPkgIdVariant /= 0`, this signal is part of the asynchronous handshake for setting the <<escape_sequences.adoc#package_id,PACKAGE_ID>>. This input is synchronized into the `iRSDP_Clk` clock domain. When the internal logic determines that this synchronized value has changed, it sets <<escape_sequences.adoc#package_id,PACKAGE_ID>> to the value of the `iPkgIdData` input, which must be stable at this time. +
+  It is possible to tie this signal to `'0'` if it should not be possible to set the <<escape_sequences.adoc#package_id,PACKAGE_ID>> from within the application. +
+  If `gPkgIdVariant = 0`, this input is not used.
+
+| `iPkgIdData`
+| If `gPkgIdVariant /= 0`, this signal carries the <<escape_sequences.adoc#package_id,PACKAGE_ID>> to be set by the `iPkgIdTgl` / `oPkgIdTgl` handshake. +
+  If `gPkgIdVariant = 0`, this input is not used.
+
+| `oUuidRst`
+| If `gPkgIdVariant = 2`, this signal should reset the package's UUID source to start from the beginning. It is asserted for one `iRSDP_Clk` cycle near the beginning of a potential <<escape_sequences.adoc#enumerate_sequence,ENUMERATE>> or <<escape_sequences.adoc#assign_sequence,ASSIGN>> sequence. +
+  If `gPkgIdVariant /= 2`, this output should be left open.
+
+| `oUuidEna`
+| If `gPkgIdVariant = 2`, this signal is asserted for one `iRSDP_Clk` cycle to advance `iUuidD` to the next UUID bit, which must appear in the order that is described in <<escape_sequences.adoc#uuid>>. The first bit must be available immediately after the first `oUuidEna` cycle after a `oUuidRst` cycle, until after the next `oUuidEna` cycle, when it is replaced by the second bit, and so on. +
+  If `gPkgIdVariant /= 2`, this output should be left open.
+
+| `iUuidD`
+| If `gPkgIdVariant = 2`, this signal carries the package's UUID serially. +
+  If `gPkgIdVariant /= 2`, this input is not used.
 |===
 
 It has the following VHDL generics:
 
 [[table_reference_generics]]
 .VHDL generics of the reference implementation
-[%header,cols="1,1,4"]
+[%header,cols="3,4,11"]
 |===
 | Signal
 | Type
@@ -91,6 +124,21 @@ It has the following VHDL generics:
 | Whether to start in <<interface_states.adoc#jtag_state,JTAG>> interface state.
   When this is set to `false`, the interface state after reset is <<interface_states.adoc#disabled_state,DISABLED>>.
   Since the only difference between these two states is the `oUseJtag` output, this generic only has an effect if that pin is used to multiplex with a JTAG transport.
+
+| `gPkgIdVariant`
+| `NATURAL`
+| Selects the type of <<escape_sequences.adoc#package_id,PACKAGE_ID>> implemented in this DTM. +
+  If `gPkgIdVariant = 0`, this DTM implements no <<escape_sequences.adoc#package_id,PACKAGE_ID>> of its own. The `iPkgIDMatch` can be connected to a primary DTM in a package-level multi-drop scenario. +
+  If `gPkgIdVariant = 1`, the <<escape_sequences.adoc#package_id,PACKAGE_ID>> can be set by the `iPkgIdData` input and its corresponding handshake. +
+  If `gPkgIdVariant = 2`, the DTM additionally implements the <<escape_sequences.adoc#enumerate_sequence,ENUMERATE>> and <<escape_sequences.adoc#assign_sequence,ASSIGN>> sequences.
+
+| `gDTM_ID`
+| `STD_LOGIC_VECTOR`
+| Sets the <<escape_sequences.adoc#dtm_id,DTM_ID>> of this DTM. Set to all-zero for the primary (or only) DTM of a package.
+
+| `gDTM_ID_MAX`
+| `STD_LOGIC_VECTOR`
+| Sets the value returned in the <<transactions.adoc#rsdpid_register,rsdpid.DTM_ID_MAX>> field. Set to all-zero for non-primary DTMs.
 |===
 
 In order to allow flexible mapping to technology-specific I/O, neither the output/input registers nor the tristate I/O buffer are implemented inside `riscv_rsdp_transport`.
@@ -110,3 +158,6 @@ In particular, the following potential issues have to be checked:
 * For the <<introduction.adoc#dmi_register,dmi>> register, Capture-DR and Update-DR always occur in pairs, but with only two clock cycles distance.
   This is technically possible even with JTAG, but as this would only happen without any shift states, the debugger would neither see the Capture-DR data nor would it have any control over the Update-DR data.
   Therefore, this sequence is unlikely to ever happen in a JTAG-DTM debug scenario and may be unexpected by the DMI bus manager.
+
+The reference implementation provides a `riscv_rsdp_uuid_provider` entity that can be used to implement the `oUuidRst`/`oUuidEna`/`iUuidD` interface.
+Alternatively, it can be used as a base to provide an adaption from some system-specific source.
