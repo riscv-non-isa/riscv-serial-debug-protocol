@@ -39,8 +39,6 @@ entity riscv_rsdp_sp_act is
 		iActive:  in  std_logic;
 		iValid:   in  std_logic;
 		iDataRx:  in  std_logic;
-		oDataEn:  out std_logic;
-		oDataTx:  out std_logic;
 
 		-- to riscv_rsdp_sp_conv
 		oDone:    out std_logic

@@ -40,6 +40,15 @@ entity riscv_rsdp_sp_tb is
 end entity;
 
 architecture behavioral of riscv_rsdp_sp_tb is
+	subtype tUuid is std_logic_vector(127 downto 0);
+	constant cUuid:       tUuid := x"51e2d178_1767_4024_836e_ba7e6d4d1c96"; -- 51e2d178-1767-4024-836e-ba7e6d4d1c96
+	constant cDTM_ID:     std_logic_vector(15 downto 0) := X"0000";
+	constant cDTM_ID_MAX: std_logic_vector(15 downto 0) := X"0000";
+	signal wPkgIdTgl:     std_logic;
+	signal wUuidRst:      std_logic;
+	signal wUuidEna:      std_logic;
+	signal wUuidD:        std_logic;
+
 	signal wRst:          std_logic := '1';
 	signal wClk:          std_logic := '1';
 	signal wSpIn:         std_logic;
@@ -159,10 +168,26 @@ begin
 		iToIoreg_Data => wRsdpIoregDataOut
 	);
 
+	-- provide constant UUID to UUT
+	yUuidProvider: entity work.riscv_rsdp_uuid_provider
+	port map (
+		iRst        => wRst,
+
+		iUuid       => cUuid,
+
+		iRsdpClk    => wRsdpClk,
+		iUuidRst    => wUuidRst,
+		iUuidEna    => wUuidEna,
+		oUuidD      => wUuidD
+	);
+
 	sTransport: entity work.riscv_rsdp_transport generic map (
 		gAddressWidth => gAddressWidth,
 		gCrcSupport   => true,
-		gStartInJtag  => false
+		gStartInJtag  => false,
+		gPkgIdVariant => work.riscv_rsdp_pkg.cPKGID_ASSIGN,
+		gDTM_ID       => cDTM_ID,
+		gDTM_ID_MAX   => cDTM_ID_MAX
 	) port map (
 		iRst          => wRst,
 
@@ -170,6 +195,17 @@ begin
 		iFrIoreg_Data => wRsdpIoregDataIn,
 		oToIoreg_Drv  => wRsdpIoregDataOe,
 		oToIoreg_Data => wRsdpIoregDataOut,
+
+		oPkgIDMatch => open,
+		iPkgIDMatch => '0',
+
+		oPkgIdTgl  => wPkgIdTgl,
+		iPkgIdTgl  => wPkgIdTgl,
+		iPkgIdData => (others => '0'),
+
+		oUuidRst      => wUuidRst,
+		oUuidEna      => wUuidEna,
+		iUuidD        => wUuidD,
 
 		oUseJtag      => wUseJtag,
 		oJtag_Instr   => wJtag_Instr,
@@ -314,10 +350,10 @@ begin
 			wait for 100 * vSpPer;
 
 			-- send canned ENABLE-ROBUST sequence without park bit
-			fSendBits("11" & x"4AA014928A54A44542FFFFFFFFFFFFFFFFFFFF");
+			fSendBits("1" & x"A1400000001" & "011" & x"4AA014928A54A44542FFFFFFFFFFFFFFFFFFFF");
 
 			fSendIdle;
-			fExpectResponse("00", x"00000001");
+			fExpectResponse("00", "");
 
 			fDoTransaction(riscv_rsdp_pkg.cTT_INTBUS_RD, "", "00", "");
 			fDoTransaction(riscv_rsdp_pkg.cTT_NOP, riscv_rsdp_pkg.cIntbus_SPDIV, "00", wDivider);

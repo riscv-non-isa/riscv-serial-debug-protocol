@@ -39,6 +39,9 @@ use IEEE.numeric_std.all;
 use work.riscv_rsdp_pkg.all;
 
 entity riscv_rsdp_transport_tb is
+generic (
+	gCrcSupport : BOOLEAN := true
+);
 end riscv_rsdp_transport_tb;
 
 architecture sim of riscv_rsdp_transport_tb is
@@ -96,13 +99,22 @@ signal rTwData          : STD_LOGIC_VECTOR(255 downto 0);
 
 type tShiftData is record
 	l    : NATURAL;
-	bits : STD_LOGIC_VECTOR(255 downto 0);
+	bits : STD_LOGIC_VECTOR(511 downto 0);
 end record;
 constant cShiftDataRst : tShiftData := (
 	l    => 0,
 	bits => (others => '0')
 );
 
+signal oPkgIdTgl: STD_LOGIC;
+signal oUuidRst : STD_LOGIC;
+signal oUuidEna : STD_LOGIC;
+signal iUuidD   : STD_LOGIC;
+subtype tUuid is STD_LOGIC_VECTOR(127 downto 0);
+constant cUuid : tUuid := x"c5cf39ac_1981_4398_a908_2b84c944d212"; -- c5cf39ac-1981-4398-a908-2b84c944d212
+constant cPackageID : tPackageID := X"1234";
+constant cDTM_ID : STD_LOGIC_VECTOR(15 downto 0) := X"2233";
+constant cDTM_ID_MAX : STD_LOGIC_VECTOR(15 downto 0) := X"4455";
 subtype tSimAddr   is STD_LOGIC_VECTOR( 7 downto 0);
 subtype tSimData   is STD_LOGIC_VECTOR(31 downto 0);
 
@@ -188,7 +200,7 @@ constant cErr_TrnRsp   : NATURAL := 16;  -- Response doesn't end with 0Z
 constant cErr_RspCRC   : NATURAL := 17;  -- ROBUST mode: CRC of response is wrong
 constant cErr_EscSTART : NATURAL := 18;  -- START field of Escape Response is wrong
 constant cErr_EscSTAT  : NATURAL := 19;  -- STAT field of Escape Response is wrong
-constant cErr_EscVERS  : NATURAL := 20;  -- VERSION field of Escape Response is wrong
+constant cErr_EscRND   : NATURAL := 20;  -- RANDOM field of Escape Response is wrong
 constant cErr_EscCRC   : NATURAL := 21;  -- CRC field of Escape Response is wrong
 constant cErr_RtnsSeq  : NATURAL := 22;  -- SEQ field of RETRANSMIT Response is wrong
 constant cErr_RtnsCRC1 : NATURAL := 23;  -- CRC over SEQ field of RETRANSMIT Response is wrong
@@ -229,7 +241,7 @@ constant cErrorNames : tErrorNames := (
 	"Rsp CRC     ",
 	"Escape Start",
 	"Escape STAT ",
-	"Escape VERS ",
+	"Escape RND  ",
 	"Escape CRC  ",
 	"RTNS SEQ    ",
 	"RTNS CRC SEQ",
@@ -261,6 +273,10 @@ type tTwState is record
 
 	rqp         : tTwReqProp;
 	bitError    : NATURAL;
+	uuid        : tUuid;
+	uuidCmpNr   : NATURAL;
+	pkgID       : STD_LOGIC_VECTOR(15 downto 0);
+	escSelect   : STD_LOGIC_VECTOR(31 downto 0);
 end record;
 constant cTwStateRst : tTwState := (
 	errCnt      => (others => 0),
@@ -275,14 +291,18 @@ constant cTwStateRst : tTwState := (
 	lastRsp     => cShiftDataRst,
 
 	rqp         => cTwReqPropRst,
-	bitError    => 0
+	bitError    => 0,
+	uuid        => cUuid,
+	uuidCmpNr   => 0,
+	pkgID       => (others => '0'),
+	escSelect   => x"0000" & cDTM_ID
 );
 
 -- type to hold data for a simulated request (bits driven to iRSDP_Data)
 type tReqData is record
 	rspLen: NATURAL;
 	l     : NATURAL;
-	bits  : STD_LOGIC_VECTOR(255 downto 0);
+	bits  : STD_LOGIC_VECTOR(511 downto 0);
 end record;
 constant cReqDataRst : tReqData := (
 	rspLen => 0,
@@ -337,7 +357,7 @@ constant cReportStringRst : tReportString := (
 );
 procedure pStrAppend(
 	dst : inout tReportString;
-	constant src : in STRING
+	src : in STRING
 ) is
 	variable vNewL : NATURAL;
 begin
@@ -350,7 +370,7 @@ begin
 end procedure;
 procedure pStrAppend(
 	dst : inout tReportString;
-	constant src : in CHARACTER
+	src : in CHARACTER
 ) is
 	variable vNewL : NATURAL;
 begin
@@ -406,14 +426,16 @@ function fToBitStr(
 ) return string is
 	constant cVec : STD_LOGIC_VECTOR(iData'length - 1 downto 0) := iData;
 	variable vRes : STRING(1 to iData'length + 2);
+	variable vIdx : NATURAL;
 begin
 	vRes(1 to 2) := "0b";
-	for i in 1 to iData'length loop
-		case cVec(iData'length - i) is
-			when 'Z'    => vRes(i+2) := 'Z';
-			when '0'    => vRes(i+2) := '0';
-			when '1'    => vRes(i+2) := '1';
-			when others => vRes(i+2) := '-';
+	for i in cVec'range loop
+		vIdx := 3 + cVec'high - i;
+		case cVec(i) is
+			when 'Z'    => vRes(vIdx) := 'Z';
+			when '0'    => vRes(vIdx) := '0';
+			when '1'    => vRes(vIdx) := '1';
+			when others => vRes(vIdx) := '-';
 		end case;
 	end loop;
 	return vRes;
@@ -440,8 +462,8 @@ constant cCrcInit  : tCrc := "111111";
 	-- Might be used to check output XOR:
 constant cCrcChk   : tCrc := "010000";
 function fCrcUpd(
-	iCrc:  in tCrc;
-	iData: in STD_LOGIC_VECTOR
+	iCrc  : in tCrc;
+	iData : in STD_LOGIC_VECTOR
 ) return STD_LOGIC_VECTOR is
 	variable vCRC : tCrc;
 	variable vXOR : STD_LOGIC;
@@ -457,7 +479,7 @@ begin
 	return vCRC;
 end function;
 function fCrcFinal(
-	iCrc:  in tCrc
+	iCrc : in tCrc
 ) return STD_LOGIC_VECTOR is
 	variable vCRC : tCrc;
 begin
@@ -469,13 +491,13 @@ end function;
 
 -- Put bits onto "signal simTW"
 procedure pSendBits(
-	constant iData : in STD_LOGIC_VECTOR;
+	iData      : in STD_LOGIC_VECTOR;
 	signal oTW : out tTwoWire
 ) is
-	constant cData : STD_LOGIC_VECTOR(iData'high downto iData'low) := iData;
+	constant cData : STD_LOGIC_VECTOR(iData'length-1 downto 0) := iData;
 begin
 	-- drive data co-incident to falling edge of clock.
-	for i in cData'low to cData'high loop
+	for i in 0 to cData'high loop
 		oTW.clk  <= '0';
 		oTW.data <= cData(i);
 		wait for cClkCycle/2;
@@ -485,35 +507,65 @@ begin
 	oTW.clk <= '0';
 end procedure;
 
--- Put bits onto "signal simTW" and inject a single bit error
-procedure pSendBitsWithError(
-	constant iData      : in STD_LOGIC_VECTOR;
-	constant iBitError  : in NATURAL;
-	signal oTW          : out tTwoWire
-) is
-	constant cData : STD_LOGIC_VECTOR(iData'high downto iData'low) := iData;
+-- Extract response from rTwData into returned tShiftData
+function fGetRsp(
+	signal  iTwData : in STD_LOGIC_VECTOR;
+	iReq            : in tReqData
+) return tShiftData is
+	variable ret : tShiftData;
 begin
-	-- drive data co-incident to falling edge of clock.
-	for i in cData'low to cData'high loop
-		oTW.clk  <= '0';
-		if i = iBitError then
-			oTW.data <= not cData(i);
-		else
-			oTW.data <= cData(i);
-		end if;
-		wait for cClkCycle/2;
-		oTW.clk  <= '1';
-		wait for cClkCycle/2;
-	end loop;
-	oTW.clk <= '0';
+	if iReq.rspLen > 0 then
+		-- +2 : Sample leading and trailing 'Z'
+		ret.l := iReq.rspLen + 2;
+		ret.bits(ret.l - 1  downto 0) := iTwData(iTwData'high downto iTwData'high + 1 - ret.l);
+	end if;
+	return ret;
+end function;
+
+-- Send Request and Receive Response
+procedure pRunRequest(
+	iReq       : in  tReqData;
+	oRsp       : out tShiftData;
+	signal oTW : out tTwoWire
+) is
+begin
+	if iReq.l <= 0 then
+		return;
+	end if;
+	pSendBits(iReq.bits(iReq.l - 1 downto 0), oTw);
+	-- Receive Response
+	if iReq.rspLen > 0 then
+		pSendBits(cTriBits(iReq.rspLen - 1 downto 0), oTW);
+		pSendBits(cZeroBits(0 downto 0), oTW);
+	end if;
+	oRsp := fGetRsp(rTwData, iReq);
+end procedure;
+
+-- Put bits onto "signal simTW" and inject a single bit error
+procedure pRunRequestWithError(
+	iReq       : in tReqData;
+	oRsp       : out tShiftData;
+	iBitError  : in NATURAL;
+	signal oTW : out tTwoWire
+) is
+	variable vData : STD_LOGIC_VECTOR(iReq.bits'high downto 0) := iReq.bits;
+begin
+	vData(iBitError) := not vData(iBitError);
+	pSendBits(vData(iReq.l-1 downto 0), oTW);
+	-- Receive Response
+	if iReq.rspLen > 0 then
+		pSendBits(cTriBits(iReq.rspLen - 1 downto 0), oTW);
+		pSendBits(cZeroBits(0 downto 0), oTW);
+	end if;
+	oRsp := fGetRsp(rTwData, iReq);
 end procedure;
 
 -- Analyse TT/ADDR/DATA and generate expected properties of this transaction
 -- Note: This specifies IN DETAIL how a particular transaction should behave
 procedure pGenReqProp(
-	constant cInst    : in tTTCode;
-	constant cAddr    : in tSimAddr;
-	constant cData    : in tSimData;
+	iInst     : in tTTCode;
+	iAddr     : in tSimAddr;
+	iData     : in tSimData;
 	ioTwState : inout tTwState
 ) is
 	variable reqLen: NATURAL;
@@ -521,12 +573,12 @@ begin
 	if ioTwState.withCRC then
 		ioTwState.activeInst := ioTwState.prevInst;
 	else
-		ioTwState.activeInst := cInst;
+		ioTwState.activeInst := iInst;
 	end if;
 
 	ioTwState.rqp := cTwReqPropRst;
 	ioTwState.rqp.reqAddr(6 downto 0) := ioTwState.prevDmiAddr;
-	ioTwState.rqp.twInst    := cInst;
+	ioTwState.rqp.twInst    := iInst;
 	ioTwState.rqp.capCurCnt := rJtagData.capCnt;
 	ioTwState.rqp.updCurCnt := rJtagData.updCnt;
 	ioTwState.rqp.intWrCnt  := rJtagData.intWrCnt;
@@ -538,7 +590,7 @@ begin
 		when cTT_DMI_WR =>
 			ioTwState.rqp.jtagIR     := cJtagDMI;
 			ioTwState.rqp.reqHasAddr := true;
-			ioTwState.rqp.reqAddr    := cAddr;
+			ioTwState.rqp.reqAddr    := iAddr;
 			ioTwState.rqp.reqAddr(7) := '0';
 
 			ioTwState.rqp.capExec    := true;
@@ -550,12 +602,12 @@ begin
 			ioTwState.rqp.updHasAddr := true;
 			ioTwState.rqp.updHasData := true;
 			ioTwState.rqp.updOP      := cDMI_OP_WR;
-			ioTwState.rqp.updData    := cData;
+			ioTwState.rqp.updData    := iData;
 
 		when cTT_DMI_RD =>
 			ioTwState.rqp.jtagIR     := cJtagDMI;
 			ioTwState.rqp.reqHasAddr := true;
-			ioTwState.rqp.reqAddr    := cAddr;
+			ioTwState.rqp.reqAddr    := iAddr;
 			ioTwState.rqp.reqAddr(7) := '0';
 
 			ioTwState.rqp.capExec    := true;
@@ -570,7 +622,7 @@ begin
 		when cTT_DMI_WR_SA =>
 			ioTwState.rqp.jtagIR     := cJtagDMI;
 			ioTwState.rqp.reqHasAddr := true;
-			ioTwState.rqp.reqAddr(1 downto 0) := cAddr(1 downto 0);
+			ioTwState.rqp.reqAddr(1 downto 0) := iAddr(1 downto 0);
 
 			ioTwState.rqp.capExec    := true;
 			ioTwState.rqp.capHasOp   := true;
@@ -582,12 +634,12 @@ begin
 			ioTwState.rqp.updHasSA   := true;
 			ioTwState.rqp.updHasData := true;
 			ioTwState.rqp.updOP      := cDMI_OP_WR;
-			ioTwState.rqp.updData    := cData;
+			ioTwState.rqp.updData    := iData;
 
 		when cTT_DMI_RD_SA =>
 			ioTwState.rqp.jtagIR     := cJtagDMI;
 			ioTwState.rqp.reqHasAddr := true;
-			ioTwState.rqp.reqAddr(1 downto 0) := cAddr(1 downto 0);
+			ioTwState.rqp.reqAddr(1 downto 0) := iAddr(1 downto 0);
 
 			ioTwState.rqp.capExec    := true;
 			ioTwState.rqp.capHasOp   := true;
@@ -611,13 +663,13 @@ begin
 
 		when cTT_INTBUS_WR =>
 			ioTwState.rqp.reqHasAddr := true;
-			ioTwState.rqp.reqAddr    := cAddr;
+			ioTwState.rqp.reqAddr    := iAddr;
 
 			ioTwState.rqp.updHasData := true;
-			ioTwState.rqp.updData    := cData;
-			if UNSIGNED(cAddr(7 downto 1)) = 0 then
+			ioTwState.rqp.updData    := iData;
+			if UNSIGNED(iAddr(7 downto 1)) = 0 then
 				ioTwState.rqp.updExec := true;
-				if cAddr(0) = cIntbus_IDCODE(0) then
+				if iAddr(0) = cIntbus_IDCODE(0) then
 					ioTwState.rqp.jtagIR := cJtagIDCODE;
 				else
 					ioTwState.rqp.jtagIR := cJtagDTMCS;
@@ -629,12 +681,12 @@ begin
 
 		when cTT_INTBUS_RD =>
 			ioTwState.rqp.reqHasAddr := true;
-			ioTwState.rqp.reqAddr    := cAddr;
+			ioTwState.rqp.reqAddr    := iAddr;
 
 			ioTwState.rqp.capHasData := true;
-			if UNSIGNED(cAddr(7 downto 1)) = 0 then
+			if UNSIGNED(iAddr(7 downto 1)) = 0 then
 				ioTwState.rqp.capExec := true;
-				if cAddr(0) = cIntbus_IDCODE(0) then
+				if iAddr(0) = cIntbus_IDCODE(0) then
 					ioTwState.rqp.jtagIR := cJtagIDCODE;
 				else
 					ioTwState.rqp.jtagIR := cJtagDTMCS;
@@ -653,17 +705,17 @@ end procedure;
 
 -- Convert tTwState.rqp into tReqData
 function fGenReq(
-	constant cTwState : in tTwState
+	iTwState : in tTwState
 ) return tReqData is
-	constant withAddr      : boolean  := cTwState.rqp.reqHasAddr;
-	constant withShortAddr : boolean  := cTwState.rqp.updHasSA;
-	constant withWrData    : boolean  := cTwState.rqp.updHasData;
+	constant withAddr      : boolean  := iTwState.rqp.reqHasAddr;
+	constant withShortAddr : boolean  := iTwState.rqp.updHasSA;
+	constant withWrData    : boolean  := iTwState.rqp.updHasData;
 	variable ret           : tReqData := cReqDataRst;
 	variable vCrcReq       : tCrc;
 	variable l : NATURAL := 0;
 begin
 	-- START
-	if cTwState.withCRC then
+	if iTwState.withCRC then
 		ret.bits(2 downto 0) := "011";
 		l := 3;
 	else
@@ -671,28 +723,28 @@ begin
 		l := 1;
 	end if;
 	-- TT
-	ret.bits(l+3 downto l) := cTwState.rqp.twInst;
+	ret.bits(l+3 downto l) := iTwState.rqp.twInst;
 	l := l + 4;
 	-- ADDR
 	if withAddr then
 		if withShortAddr then
-			ret.bits(l+1 downto l) := cTwState.rqp.reqAddr(1 downto 0);
+			ret.bits(l+1 downto l) := iTwState.rqp.reqAddr(1 downto 0);
 			l := l + 2;
-		elsif cTwState.activeInst = cTT_INTBUS_WR or cTwState.activeInst = cTT_INTBUS_RD then
-			ret.bits(l+tIntbusAddr'high downto l) := cTwState.rqp.reqAddr(tIntbusAddr'high downto 0);
+		elsif iTwState.activeInst = cTT_INTBUS_WR or iTwState.activeInst = cTT_INTBUS_RD then
+			ret.bits(l+tIntbusAddr'high downto l) := iTwState.rqp.reqAddr(tIntbusAddr'high downto 0);
 			l := l + tIntbusAddr'length;
 		else
-			ret.bits(l+6 downto l) := cTwState.rqp.reqAddr(6 downto 0);
+			ret.bits(l+6 downto l) := iTwState.rqp.reqAddr(6 downto 0);
 			l := l + 7;
 		end if;
 	end if;
 	-- WR-DATA
 	if withWrData then
-		ret.bits(l+31 downto l) := cTwState.rqp.updData;
+		ret.bits(l+31 downto l) := iTwState.rqp.updData;
 		l := l + 32;
 	end if;
 	-- CRC
-	if cTwState.withCRC then
+	if iTwState.withCRC then
 		vCrcReq := cCrcInit;
 		vCrcReq := fCrcUpd(vCrcReq, ret.bits(l-1 downto 3));
 		ret.bits(l+5 downto l) := fCrcFinal(vCrcReq);
@@ -704,18 +756,18 @@ begin
 
 	-- calculate response length
 	l := 5; --  / 0 / STAT[1..0] / START[0] / 0 /
-	if cTwState.withCRC then
+	if iTwState.withCRC then
 		l := l + 2; -- / START[2..1] /
 		l := l + 6; -- / CRC /
 	end if;
-	case cTwState.activeInst is
+	case iTwState.activeInst is
 		when cTT_INTBUS_RD =>
 			l := l + 32;
 		when
 			cTT_DMI_NOP | cTT_DMI_WR | cTT_DMI_RD |
 			cTT_DMI_WR_SA | cTT_DMI_RD_SA
 		=>
-			if cTwState.lastDmiWasRd then
+			if iTwState.lastDmiWasRd then
 				l := l + 32;
 			end if;
 		when others =>
@@ -725,26 +777,13 @@ begin
 	return ret;
 end function;
 
--- Extract response from rTwData into returned tShiftData
-function fGetRsp(
-	signal    iTwData : in STD_LOGIC_VECTOR;
-	constant  cReq    : in tReqData
-) return tShiftData is
-	variable ret : tShiftData;
-begin
-	-- +2 : Sample leading and trailing 'Z'
-	ret.l := cReq.rspLen + 2;
-	ret.bits(ret.l - 1  downto 0) := iTwData(iTwData'high downto iTwData'high + 1 - ret.l);
-	return ret;
-end function;
-
 -- Helper convert TT field into string
 function fGetTTName(
-	constant cTwInst: in tTTCode
+	iTwInst : in tTTCode
 ) return string is
 	variable vRet : STRING(1 to 9);
 begin
-	case cTwInst is
+	case iTwInst is
 		when cTT_NOP =>
 			return "NOP";
 		when cTT_INTBUS_WR =>
@@ -771,10 +810,10 @@ end function;
 -- Produce report.
 -- Return error flags what was wrong.
 function fCheckTransaction(
-	constant cTwState : in tTwState;
-	constant cJtagData: in tJtagData;
-	constant cRsp     : in tShiftData;
-	constant cBitError: in NATURAL
+	iTwState  : in tTwState;
+	iJtagData : in tJtagData;
+	iRsp      : in tShiftData;
+	iBitError : in NATURAL
 ) return tErrorFlags is
 	variable ret      : tErrorFlags := (others => '0');
 	variable vRspLen  : natural;
@@ -785,253 +824,253 @@ function fCheckTransaction(
 	variable vRpt : tReportString := cReportStringRst;
 begin
 	pStrAppend(vRpt, LF & LF & "-----------------------------------------------------------------------------");
-	if cTwState.withCrc then
-		pStrAppend(vRpt, LF & "transmit TT = " & fGetTTName(cTwState.rqp.twInst));
+	if iTwState.withCrc then
+		pStrAppend(vRpt, LF & "transmit TT = " & fGetTTName(iTwState.rqp.twInst));
 	end if;
-	pStrAppend(vRpt, LF & "active   TT = " & fGetTTName(cTwState.activeInst));
-	if cBitError > 0 then
-		pStrAppend(vRpt, LF & "injected bit error at bit " & integer'image(cBitError-1));
+	pStrAppend(vRpt, LF & "active   TT = " & fGetTTName(iTwState.activeInst));
+	if iBitError > 0 then
+		pStrAppend(vRpt, LF & "injected bit error at bit " & integer'image(iBitError-1));
 	end if;
-	pStrAppend(vRpt, LF & "INFO : Request Length = " & integer'image(cTwState.rqp.reqLen));
-	if cTwState.rqp.capExec and cBitError = 0 then
-		if cTwState.rqp.capCurCnt + 1 /= cJtagData.capCnt then
+	pStrAppend(vRpt, LF & "INFO : Request Length = " & integer'image(iTwState.rqp.reqLen));
+	if iTwState.rqp.capExec and iBitError = 0 then
+		if iTwState.rqp.capCurCnt + 1 /= iJtagData.capCnt then
 			ret(cErr_CapMiss) := '1';
 			pStrAppend(vRpt, LF & "ERROR: missing CaptureDR strobe");
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : CaptureDR strobe");
 		end if;
-		if cTwState.rqp.capCurCnt + 1 = cJtagData.capCnt then
-			if cTwState.rqp.jtagIR /= cJtagData.capIR then
-			ret(cErr_CapIR) := '1';
+		if iTwState.rqp.capCurCnt + 1 = iJtagData.capCnt then
+			if iTwState.rqp.jtagIR /= iJtagData.capIR then
+				ret(cErr_CapIR) := '1';
 				pStrAppend(vRpt,
 					LF & "ERROR: JTAG IR (at CaptureDR)" &
-					LF & "    is     : " & fToHexStr(cJtagData.capIR) &
-					LF & "    should : " & fToHexStr(cTwState.rqp.jtagIR)
+					LF & "    is     : " & fToHexStr(iJtagData.capIR) &
+					LF & "    should : " & fToHexStr(iTwState.rqp.jtagIR)
 				);
 			elsif cReportOK then
-				pStrAppend(vRpt, LF & "OK   : JTAG IR (at CaptureDR) = " & fToHexStr(cJtagData.capIR));
+				pStrAppend(vRpt, LF & "OK   : JTAG IR (at CaptureDR) = " & fToHexStr(iJtagData.capIR));
 			end if;
 		end if;
 	else
-		if cTwState.rqp.capCurCnt /= cJtagData.capCnt then
+		if iTwState.rqp.capCurCnt /= iJtagData.capCnt then
 			ret(cErr_CapExtra) := '1';
 			pStrAppend(vRpt, LF &
 				"ERROR: extra CaptureDR strobe"
 			);
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		elsif cReportOK then
 			pStrAppend(vRpt, LF &
 				"OK   : no CaptureDR strobe"
 			);
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		end if;
 	end if;
-	if cTwState.rqp.updExec and cBitError = 0 then
-		if cTwState.rqp.updCurCnt + 1 /= cJtagData.updCnt then
+	if iTwState.rqp.updExec and iBitError = 0 then
+		if iTwState.rqp.updCurCnt + 1 /= iJtagData.updCnt then
 			ret(cErr_UpdMiss) := '1';
 			pStrAppend(vRpt, LF & "ERROR: missing UpdateDR strobe");
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : UpdateDR strobe");
 		end if;
-		if cTwState.rqp.updCurCnt + 1 = cJtagData.updCnt then
-			if cTwState.rqp.jtagIR /= cJtagData.updIR then
+		if iTwState.rqp.updCurCnt + 1 = iJtagData.updCnt then
+			if iTwState.rqp.jtagIR /= iJtagData.updIR then
 				ret(cErr_UpdIR) := '1';
 				pStrAppend(vRpt,
 					LF & "ERROR: JTAG IR (at UpdateDR)" &
-					LF & "    is     : " & fToHexStr(cJtagData.updIR) &
-					LF & "    should : " & fToHexStr(cTwState.rqp.jtagIR)
+					LF & "    is     : " & fToHexStr(iJtagData.updIR) &
+					LF & "    should : " & fToHexStr(iTwState.rqp.jtagIR)
 				);
 			elsif cReportOK then
-				pStrAppend(vRpt, LF & "OK   : JTAG IR (at UpdateDR) = " & fToHexStr(cJtagData.updIR));
+				pStrAppend(vRpt, LF & "OK   : JTAG IR (at UpdateDR) = " & fToHexStr(iJtagData.updIR));
 			end if;
 
-			if cTwState.rqp.updHasOp then
-				if cTwState.rqp.updOP /= cJtagData.updOP then
+			if iTwState.rqp.updHasOp then
+				if iTwState.rqp.updOP /= iJtagData.updOP then
 					ret(cErr_UpdOP) := '1';
 					pStrAppend(vRpt,
 						LF & "ERROR: OP (at UpdateDR)" &
-						LF & "    is     :" & fToBitStr(cJtagData.updOP) &
-						LF & "    should :" & fToBitStr(cTwState.rqp.updOP)
+						LF & "    is     :" & fToBitStr(iJtagData.updOP) &
+						LF & "    should :" & fToBitStr(iTwState.rqp.updOP)
 					);
 				elsif cReportOK then
-					pStrAppend(vRpt, LF & "OK   : OP      (at UpdateDR) = " & fToBitStr(cJtagData.updOP));
+					pStrAppend(vRpt, LF & "OK   : OP      (at UpdateDR) = " & fToBitStr(iJtagData.updOP));
 				end if;
 			end if;
 
-			if cTwState.rqp.updHasAddr then
-				if cTwState.rqp.reqAddr /= cJtagData.updAddr then
+			if iTwState.rqp.updHasAddr then
+				if iTwState.rqp.reqAddr /= iJtagData.updAddr then
 					ret(cErr_UpdAddr) := '1';
 					pStrAppend(vRpt,
 						LF & "ERROR: addr (at UpdateDR)" &
-						LF & "    is     :" & fToHexStr(cJtagData.updAddr) &
-						LF & "    should :" & fToHexStr(cTwState.rqp.reqAddr)
+						LF & "    is     :" & fToHexStr(iJtagData.updAddr) &
+						LF & "    should :" & fToHexStr(iTwState.rqp.reqAddr)
 					);
 				elsif cReportOK then
-					pStrAppend(vRpt, LF & "OK   : addr    (at UpdateDR) = " & fToHexStr(cJtagData.updAddr));
+					pStrAppend(vRpt, LF & "OK   : addr    (at UpdateDR) = " & fToHexStr(iJtagData.updAddr));
 				end if;
 			end if;
 
-			if cTwState.rqp.updHasData then
-				if cTwState.rqp.updData /= cJtagData.updData then
+			if iTwState.rqp.updHasData then
+				if iTwState.rqp.updData /= iJtagData.updData then
 					ret(cErr_UpdData) := '1';
 					pStrAppend(vRpt,
 						LF & "ERROR: data (at UpdateDR)" &
-						LF & "    is     :" & fToHexStr(cJtagData.updData) &
-						LF & "    should :" & fToHexStr(cTwState.rqp.updData)
+						LF & "    is     :" & fToHexStr(iJtagData.updData) &
+						LF & "    should :" & fToHexStr(iTwState.rqp.updData)
 					);
 				elsif cReportOK then
-					pStrAppend(vRpt, LF & "OK   : data    (at UpdateDR) = " & fToHexStr(cJtagData.updData));
+					pStrAppend(vRpt, LF & "OK   : data    (at UpdateDR) = " & fToHexStr(iJtagData.updData));
 				end if;
 			end if;
 
 		end if;
 	else
-		if cTwState.rqp.updCurCnt /= cJtagData.updCnt then
+		if iTwState.rqp.updCurCnt /= iJtagData.updCnt then
 			ret(cErr_UpdExtra) := '1';
 			pStrAppend(vRpt, LF & "ERROR: extra UpdateDR strobe");
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : no UpdateDR strobe");
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		end if;
 	end if;
-	if cTwState.rqp.intRd and cBitError = 0 then
-		if cTwState.rqp.intRdCnt + 1 /= cJtagData.intRdCnt then
+	if iTwState.rqp.intRd and iBitError = 0 then
+		if iTwState.rqp.intRdCnt + 1 /= iJtagData.intRdCnt then
 			ret(cErr_RdMiss) := '1';
 			pStrAppend(vRpt, LF & "ERROR: missing Intbus.rdStrobe");
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : Intbus.rdStrobe");
 		end if;
-		if cTwState.rqp.intRdCnt + 1 = cJtagData.intRdCnt then
-			if cTwState.rqp.reqAddr /= cJtagData.updAddr then
+		if iTwState.rqp.intRdCnt + 1 = iJtagData.intRdCnt then
+			if iTwState.rqp.reqAddr /= iJtagData.updAddr then
 				ret(cErr_IntAddr) := '1';
 				pStrAppend(vRpt,
 					LF & "ERROR: Intbus.Addr (at rdStrobe)" &
-					LF & "    is     : " & fToHexStr(cJtagData.updAddr) &
-					LF & "    should : " & fToHexStr(cTwState.rqp.reqAddr)
+					LF & "    is     : " & fToHexStr(iJtagData.updAddr) &
+					LF & "    should : " & fToHexStr(iTwState.rqp.reqAddr)
 				);
 			elsif cReportOK then
-				pStrAppend(vRpt, LF & "OK   : Intbus.Addr (at rdStrobe) = " & fToHexStr(cJtagData.updAddr));
+				pStrAppend(vRpt, LF & "OK   : Intbus.Addr (at rdStrobe) = " & fToHexStr(iJtagData.updAddr));
 			end if;
 		end if;
 	else
-		if cTwState.rqp.intRdCnt /= cJtagData.intRdCnt then
+		if iTwState.rqp.intRdCnt /= iJtagData.intRdCnt then
 			ret(cErr_RdExtra) := '1';
 			pStrAppend(vRpt, LF & "ERROR: extra Intbus.rdStrobe");
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : no Intbus.rdStrobe");
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		end if;
 	end if;
-	if cTwState.rqp.intWr and cBitError = 0 then
-		if cTwState.rqp.intWrCnt + 1 /= cJtagData.intWrCnt then
+	if iTwState.rqp.intWr and iBitError = 0 then
+		if iTwState.rqp.intWrCnt + 1 /= iJtagData.intWrCnt then
 			ret(cErr_WrMiss) := '1';
 			pStrAppend(vRpt, LF & "ERROR: missing Intbus.wrStrobe");
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : Intbus.wrStrobe");
 		end if;
-		if cTwState.rqp.intWrCnt + 1 = cJtagData.intWrCnt then
-			if cTwState.rqp.reqAddr /= cJtagData.updAddr then
+		if iTwState.rqp.intWrCnt + 1 = iJtagData.intWrCnt then
+			if iTwState.rqp.reqAddr /= iJtagData.updAddr then
 				ret(cErr_IntAddr) := '1';
 				pStrAppend(vRpt,
 					LF & "ERROR: Intbus.Addr (at wrStrobe)" &
-					LF & "    is     : " & fToHexStr(cJtagData.updAddr) &
-					LF & "    should : " & fToHexStr(cTwState.rqp.reqAddr)
+					LF & "    is     : " & fToHexStr(iJtagData.updAddr) &
+					LF & "    should : " & fToHexStr(iTwState.rqp.reqAddr)
 				);
 			elsif cReportOK then
-				pStrAppend(vRpt, LF & "OK   : Intbus.Addr (at wrStrobe) = " & fToHexStr(cJtagData.updAddr));
+				pStrAppend(vRpt, LF & "OK   : Intbus.Addr (at wrStrobe) = " & fToHexStr(iJtagData.updAddr));
 			end if;
-			if cTwState.rqp.updData /= cJtagData.updData then
+			if iTwState.rqp.updData /= iJtagData.updData then
 				ret(cErr_IntWrData) := '1';
 				pStrAppend(vRpt,
 					LF & "ERROR: data (at wrStrobe)" &
-					LF & "    is     :" & fToHexStr(cJtagData.updData) &
-					LF & "    should :" & fToHexStr(cTwState.rqp.updData)
+					LF & "    is     :" & fToHexStr(iJtagData.updData) &
+					LF & "    should :" & fToHexStr(iTwState.rqp.updData)
 				);
 			elsif cReportOK then
-				pStrAppend(vRpt, LF & "OK   : data        (at wrStrobe) = " & fToHexStr(cJtagData.updData));
+				pStrAppend(vRpt, LF & "OK   : data        (at wrStrobe) = " & fToHexStr(iJtagData.updData));
 			end if;
 		end if;
 	else
-		if cTwState.rqp.intWrCnt /= cJtagData.intWrCnt then
+		if iTwState.rqp.intWrCnt /= iJtagData.intWrCnt then
 			ret(cErr_RdExtra) := '1';
 			pStrAppend(vRpt, LF & "ERROR: extra Intbus.wrStrobe");
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : no Intbus.wrStrobe");
-			if cBitError > 0 then
+			if iBitError > 0 then
 				pStrAppend(vRpt, " (injectedt bit error)");
 			end if;
 		end if;
 	end if;
 
 	vRspLen   := 0;
-	if cTwState.withCRC then
+	if iTwState.withCRC then
 		vRspLen := 1 + 4 + 2 + 6 + 2; --  / Z 0 / CRC[5..0] / ... / STAT[1..0] / START[3..0] / Z /
-		if  cBitError > 0 then
+		if  iBitError > 0 then
 			-- had a bit error, target should not answer...
-			if cRsp.bits(4 downto 0) /= "ZZZZZ" then
+			if iRsp.bits(4 downto 0) /= "ZZZZZ" then
 				ret(cErr_RspErrTri) := '1';
-				pStrAppend(vRpt, LF & "ERROR: robust = " & fToBitStr(cRsp.bits(4 downto 0)) & " (injected bit error)");
+				pStrAppend(vRpt, LF & "ERROR: robust = " & fToBitStr(iRsp.bits(4 downto 0)) & " (injected bit error)");
 			elsif cReportOK then
 				pStrAppend(vRpt, LF & "OK   : robust = ZZZZZ (injected bit error)");
 			end if;
-		elsif cRsp.bits(4 downto 0) /= "0110Z" then
+		elsif iRsp.bits(4 downto 0) /= "0110Z" then
 			ret(cErr_RspRstart) := '1';
-			pStrAppend(vRpt, LF & "ERROR: robust START = " & fToBitStr(cRsp.bits(4 downto 0)));
+			pStrAppend(vRpt, LF & "ERROR: robust START = " & fToBitStr(iRsp.bits(4 downto 0)));
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : robust START");
 		end if;
-		vRspOp   := cRsp.bits( 6 downto 5);
-		vRspData := cRsp.bits(38 downto 7);
+		vRspOp   := iRsp.bits( 6 downto 5);
+		vRspData := iRsp.bits(38 downto 7);
 	else
 		vRspLen := 1 + 2 + 2 + 2; -- / Z 0 / ... / STAT[1..0] / START[1..0] / Z /
-		if cRsp.bits(2 downto 0) /= "10Z" then
+		if iRsp.bits(2 downto 0) /= "10Z" then
 			ret(cErr_RspFstart) := '1';
-			pStrAppend(vRpt, LF & "ERROR: fast START = " & fToBitStr(cRsp.bits(2 downto 0)));
+			pStrAppend(vRpt, LF & "ERROR: fast START = " & fToBitStr(iRsp.bits(2 downto 0)));
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : fast START");
 		end if;
-		vRspOp   := cRsp.bits( 4 downto 3);
-		vRspData := cRsp.bits(36 downto 5);
+		vRspOp   := iRsp.bits( 4 downto 3);
+		vRspData := iRsp.bits(36 downto 5);
 	end if;
 
-	if cBitError = 0 then
-		if cTwState.rqp.capHasData then
+	if iBitError = 0 then
+		if iTwState.rqp.capHasData then
 			vRspLen := vRspLen + 32;
 		end if;
 
-		if cRsp.l /= vRspLen then
+		if iRsp.l /= vRspLen then
 			ret(cErr_RspLen) := '1';
 			pStrAppend(vRpt, LF & "ERROR: Reponse Length" &
-				LF & "    is    : " & integer'image(cRsp.l - 2) &
+				LF & "    is    : " & integer'image(iRsp.l - 2) &
 				LF & "    should: " & integer'image(vRspLen - 2)
 			);
 		elsif cReportOK then
-			pStrAppend(vRpt, LF & "OK   : Reponse Length = " & integer'image(cRsp.l - 2));
+			pStrAppend(vRpt, LF & "OK   : Reponse Length = " & integer'image(iRsp.l - 2));
 		end if;
-		if cRsp.l = vRspLen then
-			if cTwState.rqp.capHasOp then
-				if vRspOp /= cJtagData.capOp then
+		if iRsp.l = vRspLen then
+			if iTwState.rqp.capHasOp then
+				if vRspOp /= iJtagData.capOp then
 					ret(cErr_RspOp) := '1';
 					pStrAppend(vRpt, LF & "ERROR: Op DMI (at CaptureDR)" &
 						LF & "    is    : " & fToBitStr(vRspOp) &
-						LF & "    should: " & fToBitStr(cJtagData.capOp)
+						LF & "    should: " & fToBitStr(iJtagData.capOp)
 					);
 				elsif cReportOK then
 					pStrAppend(vRpt, LF & "OK   : Op DMI (at CaptureDR) = " & fToBitStr(vRspOp));
@@ -1047,12 +1086,12 @@ begin
 					pStrAppend(vRpt, LF & "OK   : STAT");
 				end if;
 			end if;
-			if cTwState.rqp.capHasData then
-				if vRspData /= cJtagData.capData then
+			if iTwState.rqp.capHasData then
+				if vRspData /= iJtagData.capData then
 					ret(cErr_RspData) := '1';
 					pStrAppend(vRpt, LF & "ERROR: data   (at CaptureDR)" &
 						LF & "    is    : " & fToHexStr(vRspData) &
-						LF & "    should: " & fToHexStr(cJtagData.capData)
+						LF & "    should: " & fToHexStr(iJtagData.capData)
 					);
 				elsif cReportOK then
 					pStrAppend(vRpt, LF & "OK   : data   (at CaptureDR) = " & fToHexStr(vRspData));
@@ -1061,29 +1100,29 @@ begin
 		end if;
 
 		vRspCrc := cCrcInit;
-		if cTwState.withCRC then
-			-- cRsp.bits(4..0)                     = / START[3..0] / Z /
-			-- cRsp.bits(cRsp.l-1 downto cRsp.l-2) = / Z 0 /
-			vRspCrc := fCrcUpd(vRspCrc, cRsp.bits(cRsp.l-3 downto 5));
+		if iTwState.withCRC then
+			-- iRsp.bits(4..0)                     = / START[3..0] / Z /
+			-- iRsp.bits(iRsp.l-1 downto iRsp.l-2) = / Z 0 /
+			vRspCrc := fCrcUpd(vRspCrc, iRsp.bits(iRsp.l-3 downto 5));
 			if vRspCrc /= cCrcChk then
 				ret(cErr_RspCRC) := '1';
 				pStrAppend(vRpt,
 					LF & "ERROR: CRC = " & fToBitStr(vRspCrc) &
-					LF & "   rsp.len  = " & integer'image(cRsp.l - 2)  &
-					LF & "   rsp.bits = " & fToHexStr(cRsp.bits(cRsp.l-2 downto 1))
+					LF & "   rsp.len  = " & integer'image(iRsp.l - 2)  &
+					LF & "   rsp.bits = " & fToHexStr(iRsp.bits(iRsp.l-2 downto 1))
 				);
 			elsif cReportOK then
 				pStrAppend(vRpt, LF & "OK   : CRC");
 			end if;
 		end if;
 
-		if cRsp.bits(cRsp.l-1 downto cRsp.l-2) /= "Z0" then
+		if iRsp.bits(iRsp.l-1 downto iRsp.l-2) /= "Z0" then
 			ret(cErr_TrnRsp) := '1';
-			pStrAppend(vRpt, LF & "ERROR: TRN (rsp) = " & fToBitStr(cRsp.bits(cRsp.l-1 downto cRsp.l-2)));
+			pStrAppend(vRpt, LF & "ERROR: TRN (rsp) = " & fToBitStr(iRsp.bits(iRsp.l-1 downto iRsp.l-2)));
 		elsif cReportOK then
 			pStrAppend(vRpt, LF & "OK   : TRN (rsp)");
 		end if;
-	end if; -- if cBitError = 0 then
+	end if; -- if iBitError = 0 then
 
 	pStrAppend(vRpt, LF);
 	if ret /= tErrorFlags'(others => '0') then
@@ -1096,11 +1135,11 @@ end function;
 
 -- Produce one transaction and compare expected properties to observed properties
 procedure pDoTransaction(
-	constant cInst : in tTTCode;
-	constant cAddr : in tSimAddr;
-	constant cData : in tSimData;
-	ioTwState      : inout tTwState;
-	signal oTW     : out tTwoWire
+	iInst      : in tTTCode;
+	iAddr      : in tSimAddr;
+	iData      : in tSimData;
+	ioTwState  : inout tTwState;
+	signal oTW : out tTwoWire
 ) is
 	variable vReq    : tReqData;
 	variable vRsp    : tShiftData;
@@ -1111,24 +1150,23 @@ begin
 		pSendBits(X"00", oTW);
 	end if;
 
+	if ioTwState.withCRC and not gCrcSupport then
+		return;
+	end if;
 
 	-- Analyse transaction and calculate expected properties
-	pGenReqProp(cInst, cAddr, cData, ioTwState);
+	pGenReqProp(iInst, iAddr, iData, ioTwState);
 
-	-- Send Request
+	-- Send Request/Receive Response
 	vReq   := fGenReq(ioTwState);
 	ioTwState.rqp.reqLen := vReq.l;
 	vBitError := ioTwState.bitError;
 	if vBitError > 0 then
-		pSendBitsWithError(vReq.bits(vReq.l - 1 downto 0), vBitError - 1, oTW);
+		pRunRequestWithError(vReq, vRsp, vBitError - 1, oTW);
 		ioTwState.bitError := 0;
 	else
-		pSendBits(vReq.bits(vReq.l - 1 downto 0), oTW);
+		pRunRequest(vReq, vRsp, oTW);
 	end if;
-	-- Receive Response
-	pSendBits(cTriBits(vReq.rspLen - 1 downto 0), oTW);
-	pSendBits(cZeroBits(0 downto 0), oTW);
-	vRsp := fGetRsp(rTwData, vReq);
 
 	-- check observed properties against expected properties
 	errFlags := fCheckTransaction(ioTwState,rJtagData,vRsp,vBitError);
@@ -1159,7 +1197,7 @@ begin
 			then
 				ioTwState.prevDmiAddr := ioTwState.rqp.reqAddr(6 downto 0);
 			end if;
-			ioTwState.prevInst := cInst;
+			ioTwState.prevInst := iInst;
 			ioTwState.rtnsHasRdData := ioTwState.rqp.capHasData;
 		end if;
 	elsif errFlags(cErr_RspErrTri) = '1' then
@@ -1171,40 +1209,59 @@ end procedure;
 
 -- Helper to leave out Addr/Data if not needed
 procedure pDoTransaction(
-	constant cInst  : in tTTCode;
-	constant cValue : in STD_LOGIC_VECTOR;
-	ioTwState      : inout tTwState;
-	signal oTW     : out tTwoWire
+	iInst      : in tTTCode;
+	iValue     : in STD_LOGIC_VECTOR;
+	ioTwState  : inout tTwState;
+	signal oTW : out tTwoWire
 ) is
 	variable vAddr : tSimAddr := (others => '0');
 	variable vData : tSimData := (others => '0');
 begin
-	if cValue'length = 32 then
-		vData := cValue;
-	elsif cValue'length = 8 then
-		vAddr := cValue;
+	if iValue'length = 32 then
+		vData := iValue;
+	elsif iValue'length = 8 then
+		vAddr := iValue;
 	end if;
-	pDoTransaction(cInst, vAddr, vData, ioTwState, oTW);
+	pDoTransaction(iInst, vAddr, vData, ioTwState, oTW);
 end procedure;
 
 -- Helper to only provide TT field and nothing else
 procedure pDoTransaction(
-	constant cInst : in tTTCode;
-	ioTwState      : inout tTwState;
-	signal oTW     : out tTwoWire
+	iInst      : in tTTCode;
+	ioTwState  : inout tTwState;
+	signal oTW : out tTwoWire
 ) is
 begin
-	pDoTransaction(cInst, tSimAddr'(others => '0'), tSimData'(others => '0'), ioTwState, oTW);
+	pDoTransaction(iInst, tSimAddr'(others => '0'), tSimData'(others => '0'), ioTwState, oTW);
 end procedure;
 
 
+procedure pAddEncoded(
+	ioReq: inout tReqData;
+	iData: in STD_LOGIC_VECTOR
+) is
+	variable l     : natural;
+begin
+	l := ioReq.l;
+	for idx in iData'low to iData'high loop
+		if iData(idx) = '0' then
+			ioReq.bits(l) := '0';
+			l:=l+1;
+		else
+			ioReq.bits(l+1 downto l) := "01";
+			l:=l+2;
+		end if;
+	end loop;
+	ioReq.l := l;
+end procedure;
+
 -- Generate an Escape Sequence
 function fGenEscapeSequence(
-	iData: in STD_LOGIC_VECTOR;
-	constant cTwState: tTwState
+	iData    : in tRsdpEscST;
+	iTwState : in tTwState
 ) return tReqData is
-	constant cData : STD_LOGIC_VECTOR(iData'length-1 downto 0) := iData;
 	variable ret   : tReqData := cReqDataRst;
+	variable vQuery: STD_LOGIC_VECTOR(143 downto 0);
 	variable l     : natural;
 	variable crc   : tCrc;
 begin
@@ -1228,44 +1285,80 @@ begin
 
 	-- Check that "crc" now has the cCrcInit value
 	assert crc = cCrcInit report "message" severity error;
-	for idx in cData'low to cData'high loop
-		if cData(idx) = '0' then
-			ret.bits(l) := '0';
-			l:=l+1;
-		else
-			ret.bits(l+1 downto l) := "01";
-			l:=l+2;
-		end if;
-	end loop;
-	crc := fCrcUpd(crc, cData);
+	crc := fCrcUpd(crc, iData);
 	crc := fCrcFinal(crc);
-	for idx in 0 to 5 loop
-		if crc(idx) = '0' then
-			ret.bits(l) := '0';
-			l:=l+1;
-		else
-			ret.bits(l+1 downto l) := "01";
-			l:=l+2;
-		end if;
-	end loop;
-
-	ret.bits(l+2 downto l) := "011";
-	l:=l+3;
 	ret.l := l;
-	case cData(7 downto 0) is
+	pAddEncoded(ret, iData);
+	pAddEncoded(ret, crc);
+	l := ret.l;
+
+	ret.bits(l+2 downto l) := "011"; -- JTAG_END
+	l:=l+3;
+	if iData = cRSDP_ESC_ST_FAST or iData = cRSDP_ESC_ST_ROBUST then
+		ret.bits(l+1 downto l) := "01"; -- JTAG_RESUME
+		l:=l+2;
+		crc := "111111";
+		crc := fCrcUpd(crc, iTwState.escSelect);
+		crc := fCrcFinal(crc);
+		ret.l := l;
+		pAddEncoded(ret, iTwState.escSelect);
+		pAddEncoded(ret, crc);
+		l := ret.l;
+		ret.bits(l+2 downto l) := "011"; -- JTAG_END
+		l:=l+3;
+	elsif iData = cRSDP_ESC_ST_ENUM then
+		ret.bits(l+1 downto l) := "01"; -- JTAG_RESUME
+		l:=l+2;
+		vQuery(128 downto 1) := fUuidToTransmissionOrder(iTwState.uuid);
+		if iTwState.uuidCmpNr > 0 then
+			vQuery(iTwState.uuidCmpNr - 1 downto 0) := (others => '0');
+		end if;
+		vQuery(iTwState.uuidCmpNr) := '1';
+		crc := "111111";
+		crc := fCrcUpd(crc, vQuery(128 downto 0));
+		crc := fCrcFinal(crc);
+		ret.l := l;
+		pAddEncoded(ret, vQuery(128 downto 0));
+		pAddEncoded(ret, crc);
+		l := ret.l;
+		ret.bits(l+2 downto l) := "011"; -- JTAG_END
+		l:=l+3;
+	elsif iData = cRSDP_ESC_ST_ASSIGN then
+		ret.bits(l+1 downto l) := "01"; -- JTAG_RESUME
+		l:=l+2;
+		vQuery(15 downto 0) := iTwState.pkgID;
+		vQuery(143 downto 16) := fUuidToTransmissionOrder(iTwState.uuid);
+		crc := "111111";
+		crc := fCrcUpd(crc, vQuery(143 downto 0));
+		crc := fCrcFinal(crc);
+		ret.l := l;
+		pAddEncoded(ret, vQuery(143 downto 0));
+		pAddEncoded(ret, crc);
+		l := ret.l;
+		ret.bits(l+2 downto l) := "011"; -- JTAG_END
+		l:=l+3;
+	end if;
+
+
+	ret.l := l;
+	case iData is
 		when cRSDP_ESC_ST_DISABLE =>
 			ret.rspLen := 0;
 		when cRSDP_ESC_ST_ROBUST =>
-			ret.rspLen := 4 + 2 + 32 + 6 + 1;
+			ret.rspLen := 4 + 2 + 1 + 6;
 		when cRSDP_ESC_ST_FAST =>
-			ret.rspLen := 2 + 2 + 32 + 1;
+			ret.rspLen := 2 + 2 + 1;
 		when cRSDP_ESC_ST_JTAG =>
 			ret.rspLen := 0;
 		when cRSDP_ESC_ST_RTNS =>
 			ret.rspLen := 4 + 2 + 6 + 2 + 6 + 1;
-			if cTwState.rtnsHasRdData then
+			if iTwState.rtnsHasRdData then
 				ret.rspLen := ret.rspLen + 32;
 			end if;
+		when cRSDP_ESC_ST_ENUM =>
+			ret.rspLen := 4 + 2 + 32 + 6 + 1;
+		when cRSDP_ESC_ST_ASSIGN =>
+			ret.rspLen := 4 + 2 + 32 + 6 + 1;
 		when others =>
 			ret.rspLen := 80;
 	end case;
@@ -1274,11 +1367,12 @@ end function;
 
 -- Send an Escape Sequence and check response.
 procedure pSendEscapeSequence(
-	iData: in STD_LOGIC_VECTOR;
+	iData      : in tRsdpEscST;
 	ioTwState  : inout tTwState;
 	signal oTW : out tTwoWire
 ) is
-	constant cEscapeSequence : tReqData := fGenEscapeSequence(iData, ioTwState);
+	variable vSt : tRsdpEscST := iData;
+	constant cEscapeSequence : tReqData := fGenEscapeSequence(vSt, ioTwState);
 	variable vRsp : tShiftData;
 	variable vRspCrc : tCrc;
 	variable vRspSeq : STD_LOGIC_VECTOR( 1 downto 0);
@@ -1288,25 +1382,42 @@ procedure pSendEscapeSequence(
 	variable vErrFlags : tErrorFlags := (others => '0');
 begin
 	pSendBits(cOneBits, oTW);
-	pSendBits(cEscapeSequence.bits(cEscapeSequence.l - 1 downto 0), oTW);
-	if cEscapeSequence.rspLen > 0 then
-		pSendBits(cTriBits(cEscapeSequence.rspLen - 1 downto 0), oTW);
-		pSendBits(cZeroBits(0 downto 0), oTW);
-		vRsp := fGetRsp(rTwData, cEscapeSequence);
-	end if;
+	pRunRequest(cEscapeSequence, vRsp, oTW);
 	pStrAppend(vRpt, LF &
 		LF & "-----------------------------------------------------------------------------" &
 		LF & "Escape Sequence = "
 	);
 
+	case vSt is
+		when cRSDP_ESC_ST_DISABLE => pStrAppend(vRpt, "DISABLE");
+		when cRSDP_ESC_ST_ROBUST  => pStrAppend(vRpt, "ENABLE-ROBUST");
+		when cRSDP_ESC_ST_FAST    => pStrAppend(vRpt, "ENABLE-FAST");
+		when cRSDP_ESC_ST_JTAG    => pStrAppend(vRpt, "ENABLE-JTAG");
+		when cRSDP_ESC_ST_ENUM    => pStrAppend(vRpt, "ENUMERATE");
+		when cRSDP_ESC_ST_ASSIGN  => pStrAppend(vRpt, "ASSIGN");
+		when cRSDP_ESC_ST_RTNS    => pStrAppend(vRpt, "RETRANSMIT");
+		when others               => pStrAppend(vRpt, "???");
+	end case;
+
+	if not gCrcSupport then
+		case vSt is
+			when cRSDP_ESC_ST_ROBUST | cRSDP_ESC_ST_RTNS =>
+				-- Should be treated as DISABLE due to not being supported, but set
+				-- withCRC to ensure we don't actually send any transactions.
+				vSt := cRSDP_ESC_ST_DISABLE;
+				ioTwState.withCRC := true;
+
+			when others =>
+		end case;
+	end if;
+
 	pSendBits(X"00", oTW);
 	vRspCrc := (others => '0');
 	errCnt := ioTwState.errCnt;
-	case iData(7 downto 0) is
+	case vSt is
 		when cRSDP_ESC_ST_DISABLE =>
-			pStrAppend(vRpt, "DISABLE");
+
 		when cRSDP_ESC_ST_ROBUST =>
-			pStrAppend(vRpt, "ENABLE-ROBUST");
 			ioTwState := cTwStateRst;
 			ioTwState.errCnt := errCnt;
 			ioTwState.withCRC := true;
@@ -1322,28 +1433,22 @@ begin
 			elsif cReportOK then
 				pStrAppend(vRpt, LF & "OK   : STAT");
 			end if;
-			if vRsp.bits(38 downto 7) /= X"00000001" then
-				vErrFlags(cErr_EscVERS) := '1';
-				pStrAppend(vRpt, LF & "ERROR: VERSION = " & fToHexStr(vRsp.bits(38 downto 7)));
-			elsif cReportOK then
-				pStrAppend(vRpt, LF & "OK   : VERSION");
-			end if;
 			vRspCrc := cCrcInit;
-			vRspCrc := fCrcUpd(vRspCrc, vRsp.bits(6 + 38 downto 5));
+			vRspCrc := fCrcUpd(vRspCrc, vRsp.bits(6 + 6 downto 5));
 			if vRspCrc /= cCrcChk then
 				vErrFlags(cErr_EscCRC) := '1';
 				pStrAppend(vRpt, LF & "ERROR: CRC = " & fToBitStr(vRspCrc));
 			elsif cReportOK then
 				pStrAppend(vRpt, LF & "OK   : CRC");
 			end if;
-			if vRsp.bits(46 downto 45) /= "Z0" then
+			if vRsp.bits(14 downto 13) /= "Z0" then
 				vErrFlags(cErr_EscTRN) := '1';
-				pStrAppend(vRpt, LF & "ERROR: TRN = " & fToBitStr(vRsp.bits(46 downto 45)));
+				pStrAppend(vRpt, LF & "ERROR: TRN = " & fToBitStr(vRsp.bits(14 downto 13)));
 			elsif cReportOK then
 				pStrAppend(vRpt, LF & "OK   : TRN");
 			end if;
+
 		when cRSDP_ESC_ST_FAST =>
-			pStrAppend(vRpt, "ENABLE-FAST");
 			ioTwState := cTwStateRst;
 			ioTwState.errCnt := errCnt;
 			ioTwState.withCRC := false;
@@ -1359,28 +1464,56 @@ begin
 			elsif cReportOK then
 				pStrAppend(vRpt, LF & "OK   : STAT");
 			end if;
-			if vRsp.bits(36 downto 5) /= X"00000001" then
-				vErrFlags(cErr_EscVERS) := '1';
-				pStrAppend(vRpt, LF & "ERROR: VERSION = " & fToHexStr(vRsp.bits(36 downto 5)));
-			elsif cReportOK then
-				pStrAppend(vRpt, LF & "OK   : VERSION");
-			end if;
-			if vRsp.bits(38 downto 37) /= "Z0" then
+			if vRsp.bits( 6 downto 5) /= "Z0" then
 				vErrFlags(cErr_EscTRN) := '1';
-				pStrAppend(vRpt, LF & "ERROR: TRN = " & fToBitStr(vRsp.bits(38 downto 37)));
+				pStrAppend(vRpt, LF & "ERROR: TRN = " & fToBitStr(vRsp.bits( 6 downto 5)));
 			elsif cReportOK then
 				pStrAppend(vRpt, LF & "OK   : TRN");
 			end if;
 
 		when cRSDP_ESC_ST_JTAG =>
-			pStrAppend(vRpt, "ENABLE-JTAG");
-		when others =>
+
+		when cRSDP_ESC_ST_ENUM | cRSDP_ESC_ST_ASSIGN =>
+			if vRsp.bits( 4 downto 0) /= "0110Z" then
+				vErrFlags(cErr_EscSTART) := '1';
+				pStrAppend(vRpt, LF & "ERROR: START = " & fToBitStr(vRsp.bits( 4 downto 0)));
+			elsif cReportOK then
+				pStrAppend(vRpt, LF & "OK   : START");
+			end if;
+			if vRsp.bits( 6 downto 5) /= "00" then
+				vErrFlags(cErr_EscSTAT) := '1';
+				pStrAppend(vRpt, LF & "ERROR: STAT = " & fToBitStr(vRsp.bits( 6 downto 5)));
+			elsif cReportOK then
+				pStrAppend(vRpt, LF & "OK   : STAT");
+			end if;
+			if vRsp.bits(38 downto 7) /= X"AB376938" then
+				vErrFlags(cErr_EscRND) := '1';
+				pStrAppend(vRpt, LF & "ERROR: RANDOM = " & fToHexStr(vRsp.bits(38 downto 7)));
+			elsif cReportOK then
+				pStrAppend(vRpt, LF & "OK   : RANDOM");
+			end if;
+			vRspCrc := cCrcInit;
+			vRspCrc := fCrcUpd(vRspCrc, vRsp.bits(6 + 38 downto 5));
+			if vRspCrc /= cCrcChk then
+				vErrFlags(cErr_EscCRC) := '1';
+				pStrAppend(vRpt, LF & "ERROR: CRC = " & fToBitStr(vRspCrc));
+			elsif cReportOK then
+				pStrAppend(vRpt, LF & "OK   : CRC");
+			end if;
+			if vRsp.bits(46 downto 45) /= "Z0" then
+				vErrFlags(cErr_EscTRN) := '1';
+				pStrAppend(vRpt, LF & "ERROR: TRN = " & fToBitStr(vRsp.bits(46 downto 45)));
+			elsif cReportOK then
+				pStrAppend(vRpt, LF & "OK   : TRN");
+			end if;
+
+		when cRSDP_ESC_ST_RTNS =>
 			-- RETRANSMIT check done below
-			null;
+
+		when others =>
 	end case;
-	if iData(7 downto 0) = cRSDP_ESC_ST_RTNS then
+	if vSt(7 downto 0) = cRSDP_ESC_ST_RTNS then
 		-- RETRANSMIT, more to check here
-		pStrAppend(vRpt, "RETRANSMIT");
 		pStrAppend(vRpt, LF & "INFO : rsp.len = " & integer'image(vRsp.l));
 		vRspSeq := STD_LOGIC_VECTOR(ioTwState.seq);
 		if vRsp.bits(6 downto 5) /= vRspSeq then
@@ -1469,9 +1602,10 @@ end function;
 
 -- run fuzzy test
 procedure pFuzzyTest(
-	constant cCnt:  in natural;
-	ioTwState    : inout tTwState;
-	signal oTW   : out tTwoWire
+	iCnt       : in natural;
+	iIsFast    : in boolean;
+	ioTwState  : inout tTwState;
+	signal oTW : out tTwoWire
 ) is
 	variable vInstRnd : tLfsrReg;
 	variable vAddrRnd : tLfsrReg;
@@ -1479,6 +1613,7 @@ procedure pFuzzyTest(
 	variable vIsDmi : boolean;
 
 	variable vInst : tTTCode;
+	variable vInstNext: tTTCode;
 	variable vAddr : tSimAddr;
 	variable vData : tSimData;
 
@@ -1487,8 +1622,12 @@ begin
 	vAddrRnd := X"88776655";
 	vDataRnd := X"77665544";
 
-	for l in 1 to cCnt loop
-		if l = cCnt/2 then
+	-- make sure we know the previous instruction for ROBUST mode.
+	vInst := cTT_NOP;
+	pDoTransaction(cTT_NOP, ioTwState, oTW);
+	for l in 1 to iCnt loop
+		if l = iCnt/2 then
+			-- run back to back after half the accesses.
 			ioTwState.withGap := false;
 		end if;
 		vInstRnd := fLfsrNext(vInstRnd);
@@ -1496,24 +1635,30 @@ begin
 		vDataRnd := fLfsrNext(vDataRnd);
 		case vInstRnd(11 downto 8) is
 			when X"0"|X"1" =>
-				vInst := cTT_INTBUS_WR;
-			when X"2" =>
-				vInst := cTT_INTBUS_RD;
-			when X"3"|X"4" =>
-				vInst := cTT_DMI_WR;
-			when X"5"|X"6" =>
-				vInst := cTT_DMI_RD;
-			when X"7"|X"8" =>
-				vInst := cTT_DMI_WR_SA;
-			when X"9"|X"A" =>
-				vInst := cTT_DMI_RD_SA;
-			when X"B"|X"C" =>
-				vInst := cTT_DMI_NOP;
+				vInstNext := cTT_INTBUS_WR;
+			when X"2"|X"3" =>
+				vInstNext := cTT_INTBUS_RD;
+			when X"4"|X"5" =>
+				vInstNext := cTT_DMI_WR;
+			when X"6"|X"7" =>
+				vInstNext := cTT_DMI_RD;
+			when X"8"|X"9" =>
+				vInstNext := cTT_DMI_WR_SA;
+			when X"A"|X"B" =>
+				vInstNext := cTT_DMI_RD_SA;
+			when X"C"|X"D" =>
+				vInstNext := cTT_DMI_NOP;
 			when others =>
-				vInst := cTT_NOP;
+				vInstNext := cTT_NOP;
 		end case;
+		if iIsFast then
+			vInst := vInstNext;
+		end if;
+		-- for ROBUST mode, vInst holds the previous instruction,
+		-- which is the one which will be executed.
 		vAddr := vAddrRnd(7 downto 0);
 		if vInst = cTT_INTBUS_RD then
+			-- Produce accesses to IDCODE/DTMCS more often
 			if vInstRnd(7 downto 6) = "11" then
 				if vInstRnd(5) = cIntbus_IDCODE(0) then
 					vAddr := cIntbus_IDCODE;
@@ -1522,33 +1667,34 @@ begin
 				end if;
 			end if;
 		elsif vInst = cTT_INTBUS_WR then
+			-- Produce accesses to DTMCS more often
 			if vInstRnd(7 downto 6) = "11" then
 				vAddr := cIntbus_DTMCS;
 			end if;
 		else
+			-- DMI access (or nop), only bits vAddr(6 downto 0) are used
 			vAddr(7) := '0';
 		end if;
-		vData :=vDataRnd;
+		vData := vDataRnd;
+		vInst := vInstNext;
 		pDoTransaction(vInst, vAddr, vData, ioTwState, oTW);
 	end loop;
-	vInstRnd := fLfsrNext(vInstRnd);
-	vAddrRnd := fLfsrNext(vAddrRnd);
-	vDataRnd := fLfsrNext(vDataRnd);
+
 	ioTwState.withGap := true;
-	pDoTransaction(cTT_NOP, vAddr, vData, ioTwState, oTW);
-	pDoTransaction(cTT_NOP, vAddr, vData, ioTwState, oTW);
+	pDoTransaction(cTT_NOP, ioTwState, oTW);
+	pDoTransaction(cTT_NOP, ioTwState, oTW);
 end procedure;
 
 -- Report summary at end of test
 procedure pReportErrorCnt(
-	constant cTwState : in tTwState
+	iTwState : in tTwState
 ) is
 	variable totalErrors : NATURAL;
 	variable vRpt : tReportString := cReportStringRst;
 begin
 	totalErrors := 0;
-	for i in cTwState.errCnt'range loop
-		totalErrors := totalErrors + cTwState.errCnt(i);
+	for i in iTwState.errCnt'range loop
+		totalErrors := totalErrors + iTwState.errCnt(i);
 	end loop;
 	if totalErrors = 0 then
 		report LF & LF &
@@ -1565,11 +1711,11 @@ begin
 		LF & "------------------------------------------------------" &
 		LF & "ERROR: found " & integer'image(totalErrors) & " errors. Details"
 	);
-	for i in cTwState.errCnt'range loop
-		if cTwState.errCnt(i) /= 0 then
+	for i in iTwState.errCnt'range loop
+		if iTwState.errCnt(i) /= 0 then
 			pStrAppend(vRpt, LF &
 				"    " & cErrorNames(i) & ": " &
-				integer'image(cTwState.errCnt(i))
+				integer'image(iTwState.errCnt(i))
 			);
 		end if;
 	end loop;
@@ -1626,8 +1772,11 @@ begin
 	yDut: entity work.riscv_rsdp_transport
 	generic map (
 		gAddressWidth => 7,
-		gCrcSupport   => true,
-		gStartInJtag  => false
+		gCrcSupport   => gCrcSupport,
+		gStartInJtag  => false,
+		gPkgIdVariant => cPKGID_ASSIGN,
+		gDTM_ID => cDTM_ID,
+		gDTM_ID_MAX => cDTM_ID_MAX
 	)
 	port map (
 		iRst        => iRst,
@@ -1636,6 +1785,17 @@ begin
 		iFrIoreg_Data => wFrIoreg_Data,
 		oToIoreg_Drv  => wToIoreg_Drv,
 		oToIoreg_Data => wToIoreg_Data,
+
+		oPkgIDMatch => open,
+		iPkgIDMatch => '0',
+
+		oPkgIdTgl  => oPkgIdTgl,
+		iPkgIdTgl  => oPkgIdTgl,
+		iPkgIdData => (others => '0'),
+
+		oUuidRst    => oUuidRst,
+		oUuidEna    => oUuidEna,
+		iUuidD      => iUuidD,
 
 		oUseJtag    => oUseJtag,
 
@@ -1657,7 +1817,21 @@ begin
 	-- for INTBUS_RD from address 0xFF
 	iIntbusData <=
 		X"00000027" when oIntbusMOSI.addr=X"FF" else
+		X"00000000" when oIntbusMOSI.addr=cIntbus_RSDPID else -- PackageID provided internally
 		rIntbusData;
+
+	-- provide constant UUID to UUT
+	yUuidProvider: entity work.riscv_rsdp_uuid_provider
+	port map (
+		iRst        => iRst,
+
+		iUuid       => cUuid,
+
+		iRsdpClk    => simTW.clk,
+		iUuidRst    => oUuidRst,
+		iUuidEna    => oUuidEna,
+		oUuidD      => iUuidD
+	);
 
 	-- simulate backend. Produce random data on iJtag_Data/iJtag_Op
 	yDmiSim: entity work.riscv_jtag_backend_sim
@@ -1697,6 +1871,10 @@ begin
 				rJtagData.intRdCnt <= rJtagData.intRdCnt + 1;
 				rJtagData.updAddr  <= oIntbusMOSI.addr;
 				rJtagData.capData  <= iIntbusData;
+				if oIntbusMOSI.addr = cIntbus_RSDPID then
+					rJtagData.capData(31 downto 16) <= cPackageID;
+					rJtagData.capData(15 downto  0) <= cDTM_ID_MAX;
+				end if;
 				rIntbusData        <= fLfsrNext(rIntbusData);
 			end if;
 			if oJtag_UpdDR='1' then
@@ -1727,8 +1905,17 @@ begin
 		wait for 40 ns;
 		pSendBits(cZeroBits(11 downto 0), simTW);
 
+		-- Check ENUMERATE
+		pSendEscapeSequence(cRSDP_ESC_ST_ENUM, vTwState, simTW);
+
+		-- Check ASSIGN
+		vTwState.pkgID := cPackageID;
+		pSendEscapeSequence(cRSDP_ESC_ST_ASSIGN, vTwState, simTW);
+
 		-------------------------------------------------
-		-- FAST mode
+		-- FAST mode, use PackageID + DTM_ID
+		vTwState.escSelect(31 downto 16) := vTwState.pkgID;
+		vTwState.escSelect(15 downto  0) := cDTM_ID;
 		pSendEscapeSequence(cRSDP_ESC_ST_FAST, vTwState, simTW);
 		pDoTransaction(cTT_NOP, vTwState, simTW);
 		pDoTransaction(cTT_NOP, vTwState, simTW);
@@ -1747,6 +1934,8 @@ begin
 		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  vTwState, simTW);
 		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  vTwState, simTW);
 		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  vTwState, simTW);
+		-- Check that PackageID got assigned by ASSIGN sequence
+		pDoTransaction(cTT_INTBUS_RD, cIntbus_RSDPID,  vTwState, simTW);
 
 		pDoTransaction(cTT_INTBUS_WR, tSimAddr'(X"AA"), tSimData'(X"4440CCAA"), vTwState, simTW);
 		pDoTransaction(cTT_INTBUS_WR, tSimAddr'(X"BB"), tSimData'(X"4440CCBB"), vTwState, simTW);
@@ -1793,6 +1982,7 @@ begin
 		-------------------------------------------------
 		-- ROBUST mode
 		-- NOTE: ROBUST means PIPELINED OPERATION!
+		-- Uses PACKAGE_ID = 0 + DTM_ID
 		pSendEscapeSequence(cRSDP_ESC_ST_ROBUST, vTwState, simTW);
 		pDoTransaction(cTT_NOP, vTwState, simTW);
 		pDoTransaction(cTT_INTBUS_RD, cIntbus_IDCODE, vTwState, simTW);
@@ -1800,25 +1990,28 @@ begin
 		pDoTransaction(cTT_NOP, vTwState, simTW);
 
 		pDoTransaction(cTT_INTBUS_RD, vTwState, simTW);
-		pDoTransaction(cTT_INTBUS_WR, cIntbus_IDCODE, vTwState, simTW); -- trigger IDCODE_RD, receive IDCODE
+		pDoTransaction(cTT_INTBUS_WR, cIntbus_IDCODE, vTwState, simTW); -- trigger INTBUS_RD, receive IDCODE
 		pDoTransaction(cTT_INTBUS_WR, cIntbus_DTMCS,  tSimData'(X"99112233"), vTwState, simTW);
 		pDoTransaction(cTT_INTBUS_WR, cIntbus_DTMCS,  tSimData'(X"99445566"), vTwState, simTW);
 		pDoTransaction(cTT_INTBUS_WR, cIntbus_DTMCS,  tSimData'(X"9977AACC"), vTwState, simTW);
-		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  tSimData'(X"99CC7733"), vTwState, simTW); -- trigger DTMCS_WR with data
+		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  tSimData'(X"99CC7733"), vTwState, simTW); -- trigger INTBUS_WR with data
+		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  vTwState, simTW); -- trigger 1st INTBUS_RD
 		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  vTwState, simTW);
 		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  vTwState, simTW);
-		pDoTransaction(cTT_INTBUS_RD, cIntbus_DTMCS,  vTwState, simTW);
-		pDoTransaction(cTT_NOP, cIntbus_DTMCS, vTwState, simTW); -- Trigger last DTMCS_RD, receive DATA
+		pDoTransaction(cTT_NOP, cIntbus_DTMCS, vTwState, simTW); -- Trigger last INTBUS_RD, receive DTMCS value
 		pDoTransaction(cTT_NOP, vTwState, simTW);
 
 		--- True INTBUS accesses
-		pDoTransaction(cTT_INTBUS_WR, vTwState, simTW);
-		pDoTransaction(cTT_INTBUS_WR, tSimAddr'(X"AA"), tSimData'(X"4440CCAA"), vTwState, simTW); -- Trigger INTBUS_WR
+		pDoTransaction(cTT_INTBUS_WR, vTwState, simTW); -- Prepare 1st INTBUS_WR
+		pDoTransaction(cTT_INTBUS_WR, tSimAddr'(X"AA"), tSimData'(X"4440CCAA"), vTwState, simTW); -- Trigger 1st INTBUS_WR
 		pDoTransaction(cTT_INTBUS_WR, tSimAddr'(X"BB"), tSimData'(X"4440CCBB"), vTwState, simTW);
-		pDoTransaction(cTT_INTBUS_RD, tSimAddr'(X"CC"), tSimData'(X"4440CCCC"), vTwState, simTW);
-		pDoTransaction(cTT_INTBUS_RD, tSimAddr'(X"DD"), vTwState, simTW);
-		pDoTransaction(cTT_INTBUS_RD, tSimAddr'(X"EE"), vTwState, simTW);
-		pDoTransaction(cTT_NOP, tSimAddr'(X"FF"), vTwState, simTW); -- Trigger last INTBUS_RD, receive DATA
+		pDoTransaction(cTT_INTBUS_RD, tSimAddr'(X"CC"), tSimData'(X"4440CCCC"), vTwState, simTW); -- Prepare 1st INTBUS_RD, Trigger 3rd INTBUS_WR
+		pDoTransaction(cTT_INTBUS_RD, tSimAddr'(X"DD"), vTwState, simTW); -- Trigger 1st INTBUS_RD from address 0xDD
+		-- Check that PackageID still has value assigned by ASSIGN escape sequence
+		pDoTransaction(cTT_INTBUS_RD, cIntbus_RSDPID,  vTwState, simTW);   -- PACKAGE_ID read
+		pDoTransaction(cTT_INTBUS_RD, cIntbus_RSDPID,  vTwState, simTW);   -- PACKAGE_ID read
+		pDoTransaction(cTT_INTBUS_RD, tSimAddr'(X"EE"), vTwState, simTW); -- Trigger INTBUS_RD from address 0xEE
+		pDoTransaction(cTT_NOP, tSimAddr'(X"FF"), vTwState, simTW); -- Trigger last INTBUS_RD from address 0xFF
 		pDoTransaction(cTT_NOP, vTwState, simTW);
 
 		-- DMI request even more pipelined:
@@ -1873,7 +2066,7 @@ begin
 
 		-- Check reset of seq counter by ENABLE-ROBUST:
 		-- 1) increase sequence counter to 2
-		while vTwState.seq /= 2 loop
+		while vTwState.seq /= 2 and gCrcSupport loop
 			pDoTransaction(cTT_NOP, vTwState, simTW);
 		end loop;
 		-- 2) check that sequence counter is 2
@@ -1886,6 +2079,11 @@ begin
 		-- 4) and check that sequence counter is now 1
 		pSendEscapeSequence(cRSDP_ESC_ST_RTNS, vTwState, simTW); -- incremented SEQ by one
 		pSendBits(cZeroBits(11 downto 0), simTW);
+
+		-- Check response of RETRANSMIT immediately after ENABLE-ROBUST
+		pSendEscapeSequence(cRSDP_ESC_ST_ROBUST, vTwState, simTW);
+		pSendEscapeSequence(cRSDP_ESC_ST_RTNS, vTwState, simTW); -- should be seq = 0, empty response
+		pDoTransaction(cTT_NOP, vTwState, simTW); -- increment SEQ by one == 1
 
 		-- Check sequence counter increment
 		pDoTransaction(cTT_NOP, vTwState, simTW); -- increment SEQ by one == 2
@@ -1983,12 +2181,12 @@ begin
 		pDoTransaction(cTT_NOP, vTwState, simTW);
 		if not cReportOK then
 			-- fuzzy test ROBUST mode
-			pFuzzyTest(1000, vTwState, simTW);
+			pFuzzyTest(1000, false, vTwState, simTW);
 
 			pSendEscapeSequence(cRSDP_ESC_ST_FAST, vTwState, simTW);
 
 			-- fuzzy test FAST mode
-			pFuzzyTest(1000, vTwState, simTW);
+			pFuzzyTest(1000, true, vTwState, simTW);
 		end if;
 
 		pReportErrorCnt(vTwState);

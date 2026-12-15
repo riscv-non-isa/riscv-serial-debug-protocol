@@ -65,7 +65,7 @@ signal rDataD : STD_LOGIC := not gDrive;
 
 begin
 	pIoReg:
-	process(iRSDP_Clk)
+	process(iRst, iRSDP_Clk)
 	begin
 		if iRst = '1' then
 			rDataD <= not gDrive;
