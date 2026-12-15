@@ -12,6 +12,13 @@ Instead, interim releases will be identified by their commit hash and date, and 
 
 ## [Unreleased]
 
+## [0.0-224a594] - 2026-12-15
+[spec-rsdp-v0.0-224a594-20261215.pdf](https://github.com/riscv-non-isa/riscv-serial-debug-protocol/blob/pdfs/spec-rsdp-v0.0-224a594-20261215.pdf)
+- Add multi-drop support (breaking protocol change in escape sequences)
+- Define extension ranges for / ST / field
+- Add clarification for edge cases of RETRANSMIT sequence
+- Clarify JTAG state after switching interface states
+
 ## [0.0-63bae02] - 2026-11-20
 [spec-rsdp-v0.0-63bae02-20261120.pdf](https://github.com/riscv-non-isa/riscv-serial-debug-protocol/blob/pdfs/spec-rsdp-v0.0-63bae02-20261120.pdf)
 - Make RSDPxSP work without a pull resistor
