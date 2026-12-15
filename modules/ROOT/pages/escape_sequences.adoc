@@ -90,6 +90,10 @@ The <<retransmit_sequence,RETRANSMIT>> sequence is transmitted as follows:
 If the target is in the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, it must send both a response to the sequence and a retransmitted response.
 The fields marked as _Retransmitted response_ must have exactly the same contents as the target's last transmitted response.
 
+If the target has not received an error-free transaction request since the last <<enable_robust_sequence,ENABLE-ROBUST>> sequence, the _Retransmitted response_ is the response from the <<enable_robust_sequence,ENABLE-ROBUST>> sequence.
+If a <<retransmit_sequence,RETRANSMIT>> sequence directly follows another <<retransmit_sequence,RETRANSMIT>> sequence, the _Retransmitted response_ is identical in both sequences.
+This allows the procedure described in <<error_handling.adoc#error_handling_robust>> to succeed if the first transaction after an <<enable_robust_sequence,ENABLE-ROBUST>> sequence or the <<retransmit_sequence,RETRANSMIT>> sequence itself is not received correctly by the target.
+
 If the target is not in the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, it will treat the sequence like the <<disable_sequence,DISABLE>> sequence without sending a response.
 
 [[unknown_sequence]]
