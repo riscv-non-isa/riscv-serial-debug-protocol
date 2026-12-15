@@ -40,3 +40,11 @@ See <<system_overview.adoc#fast_robust_interface_states>> for key differences be
 This is the only state where the extra TDI and TDO pins as well as the JTAG state machine are enabled.
 
 An RSDPJ-DTM may start in this state to be able to act as a fully compliant JTAG-DTM.
+
+When leaving <<jtag_state,JTAG>> state and upon entering it, the exact state of the JTAG TAP (state machine state and IR register contents) are undefined.
+However, this state must not interfere with normal operation of the target.
+A debugger should go through the Test-Logic-Reset state after an <<escape_sequences.adoc#enable_jtag_sequence,ENABLE-JTAG>> sequence to return the JTAG TAP to a known state.
+
+NOTE: The pattern used for escape sequences already guarantees a harmless state by forcing the IR register to IDCODE or BYPASS and not entering the Capture-IR state.
+      However, the exact method by which the JTAG TAP is disabled during states other than <<jtag_state,JTAG>> is not defined.
+      For example, implementations may assert the TRST pin of the TAP or mask the TAP's TMS and/or TCK inputs.

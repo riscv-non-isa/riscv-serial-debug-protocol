@@ -32,6 +32,7 @@ The debugger detects the following types of errors when receiving responses from
 In <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state, the debugger should treat any error as fatal and abort communication with the target.
 As it cannot be determined which transactions have been completed by the target, in the general case it must be assumed that the target is in an unknown state.
 
+[[error_handling_robust]]
 === Error handling in RSDP-ROBUST state
 
 When the debugger detects an erroneous or no response, it needs two pieces of information:
