@@ -12,13 +12,15 @@ This ensures that if a future version of the protocol adds new transaction types
 The target detects the following types of errors when receiving requests from the debugger:
 
 * Start errors where the extra bits of the <<transactions.adoc#start_field,START>> field are not as expected (only in <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>>).
-* Format errors where the `/ 0b0 /` field is not as expected.
 * CRC errors where the <<transactions.adoc#crc_field,CRC>> field is not as expected (only in <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>>).
 * Type errors where the <<transactions.adoc#tt_field,TT>> field is not one of the valid encodings.
 
 In response to any of these errors, the target must enter an error state where it does not transmit a response and does not interpret any more transaction requests.
 In <<interface_states.adoc#rsdp_fast_state,RSDP-FAST>> state, this error is functionally equivalent to the <<interface_states.adoc#disabled_state,DISABLED>> state.
 In <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, a <<escape_sequences.adoc#retransmit_sequence,RETRANSMIT>> sequence can be used to recover from the error.
+
+NOTE: The `/ 0b0 /` field at the end of a request does not carry any data or framing information, so there is no need to check it.
+      Furthermore, a target with registers in its RDAT input and output paths will be unable to base its decision to drive the start of its response on this field.
 
 == Transmission error handling in the debugger
 
