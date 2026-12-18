@@ -215,7 +215,7 @@ After receiving this sequence, the target must be in the <<interface_states.adoc
 
 If the target implements this sequence, this implies that it has a <<uuid,package UUID>>.
 
-NOTE: The response format of the <<enumerate_sequence,ENUMERATE>> sequence matches the response format of transactions in <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, the <<sequence_random_field,RANDOM>> field taking the place of the <<transactions.adoc#rd_payload_field,RD-PAYLOAD>> field.
+NOTE: The response format of the <<assign_sequence,ASSIGN>> sequence matches the response format of transactions in <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state, the <<sequence_random_field,RANDOM>> field taking the place of the <<transactions.adoc#rd_payload_field,RD-PAYLOAD>> field.
       A target must use this format even if it does not support the <<interface_states.adoc#rsdp_robust_state,RSDP-ROBUST>> state.
 
 [[sequence_fields]]
